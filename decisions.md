@@ -1,0 +1,66 @@
+# Architectural & Design Decisions Log
+
+This document records key decisions made during the requirements, design, and implementation of the Mini API Monitoring Service.
+
+---
+
+## 1. Fixed Check Interval (5 Minutes)
+* **Decision**: All active monitors will be checked on a fixed schedule of **every 5 minutes**.
+* **Rationale**: Custom per-monitor intervals add complexity to the background worker scheduler (querying and managing dynamic cron schedules). A fixed 5-minute interval keeps the background worker query simple while providing realistic monitoring frequency for an MVP.
+
+---
+
+## 2. Monitor Limit Per User (Max 2 Monitors)
+* **Decision**: Each user is restricted to a maximum of **2 active monitors**.
+* **Rationale**: Prevents abuse, caps background worker network traffic, and controls database growth during development and testing.
+
+---
+
+## 3. Retry Strategy (5xx & Timeouts Only)
+* **Decision**: Retries are triggered **only** for `5xx` Server Errors (e.g., 500, 502, 503, 504) and HTTP timeouts. Retries execute after a short delay (2–5 seconds) up to a maximum of 2 retries. `4xx` Client Errors (e.g., 404, 401, 403) will **not** be retried.
+* **Rationale**: `4xx` errors mean the request itself is invalid or unauthorized and will not resolve on immediate retry. `5xx` errors and timeouts represent transient infrastructure issues that quick retries can verify.
+
+---
+
+## 4. URL Validation & SSRF Security
+* **Decision**: 
+  1. URLs must strictly use `http://` or `https://` protocols and valid domain/IP syntax.
+  2. Syntactically valid URLs that are non-existent or down (e.g., DNS lookup failures) are accepted and recorded as `UNHEALTHY`.
+  3. URLs resolving to loopback (`127.0.0.1`, `localhost`) or internal private IP ranges (`10.x.x.x`, `192.168.x.x`, `169.254.x.x`) are rejected on creation to prevent Server-Side Request Forgery (SSRF).
+* **Rationale**: Monitoring non-existent or down URLs is a core feature of an uptime monitor. Blocking internal IP ranges prevents background workers from probing internal application infrastructure.
+
+---
+
+## 5. Monitor Lifecycle & Data Cleanup
+* **Decision**:
+  1. Monitors support two states: `Active` (`is_active = true`) and `Paused` (`is_active = false`).
+  2. Deleting a monitor performs a **Cascade Delete** (`ON DELETE CASCADE`) on all associated check logs in the database.
+* **Rationale**: Pausing allows users to temporarily disable checks without losing historical data. Cascade delete ensures orphaned log rows do not pollute the database when a monitor is removed.
+
+---
+
+## 6. Safe Log Storage & Payload Truncation
+* **Decision**:
+  1. Successful checks record status code, response time (ms), and timestamp.
+  2. Unhealthy checks record response error snippets truncated to a maximum of **1,000 characters**.
+  3. All database inserts must use **parameterized SQL queries**.
+* **Rationale**: Truncating error snippets saves database storage. Parameterized queries guarantee that arbitrary text in external HTTP response bodies (including SQL injection attempts) cannot execute against our database.
+
+---
+
+## 7. Raw Parameterized SQL (`pg`) vs. ORM
+* **Decision**: Use the raw PostgreSQL driver (`pg`) with explicit parameterized queries in the Repository layer instead of an ORM (e.g., Prisma, Sequelize).
+* **Rationale**: Eliminates hidden query generation overhead, provides complete transparency over SQL indexing and joins, and enforces explicit security parameterization (`$1, $2`).
+
+---
+
+## 8. In-Memory Timer (`setInterval`) vs. Distributed Queue (Redis / BullMQ)
+* **Decision**: Use Node.js in-process `setInterval` for the MVP background worker instead of a Redis-backed message queue.
+* **Rationale**: Keeps the architecture simple and avoids managing extra infrastructure for a single-instance service with low URL volume. A migration path to Redis/BullMQ is documented for V2 multi-worker horizontal scaling.
+
+---
+
+## 9. Graceful Process Shutdown (`SIGINT` / `SIGTERM`)
+* **Decision**: Intercept `SIGINT` and `SIGTERM` signals to close the HTTP server, clear the background timer, drain in-flight URL checks, and gracefully close the database connection pool (`await pool.end()`).
+* **Rationale**: Prevents data corruption during restarts/deployments, finishes in-flight checks, and avoids leaving dangling ghost connections on the PostgreSQL server.
+
