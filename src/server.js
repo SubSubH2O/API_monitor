@@ -1,8 +1,26 @@
 require('dotenv').config();
 const app = require('./app');
+const db = require('./config/db');
+const { startWorker, stopWorker } = require('./worker/worker');
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
+    startWorker();
 });
+
+// Graceful Shutdown Handler (SIGINT / SIGTERM)
+function gracefulShutdown(signal) {
+    console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+    stopWorker();
+    server.close(async () => {
+        console.log('HTTP server closed.');
+        await db.pool.end();
+        console.log('Database pool closed. Exiting process.');
+        process.exit(0);
+    });
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
