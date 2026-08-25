@@ -45,6 +45,7 @@ async function loginUser(email, password) {
     };
 }
 
+
 module.exports = {
     registerUser,
     loginUser

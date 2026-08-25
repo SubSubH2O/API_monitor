@@ -82,4 +82,43 @@ describe('Authentication API (/api/auth)', () => {
     expect(res.status).toBe(401);
     expect(res.body.error).toBe('Invalid Credentials');
   });
+
+  // Test 6: Logout Happy Path (200 with valid Bearer token)
+  it('should log out successfully with valid token (200)', async () => {
+    // 1. Log in to get a valid token
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: testUser.email,
+        password: testUser.password,
+      });
+
+    const token = loginRes.body.token;
+
+    // 2. Call logout with the Bearer token in the Authorization header
+    const res = await request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+  });
+
+  // Test 7: Logout without Token (401)
+  it('should reject logout if Authorization header is missing (401)', async () => {
+    const res = await request(app)
+      .post('/api/auth/logout');
+
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty('error');
+  });
+
+  // Test 8: Logout with Invalid Token (401)
+  it('should reject logout if token is forged or invalid (401)', async () => {
+    const res = await request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', 'Bearer fake_invalid_jwt_token_123');
+
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty('error');
+  });
 });

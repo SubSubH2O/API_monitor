@@ -124,3 +124,8 @@ WHERE cl.check_id = :log_id
 ### Distributed Job Queue (Redis + BullMQ)
 * **When to use**: High volume (10k+ URLs) or multi-instance horizontally scaled worker clusters.
 * **How it works**: A single producer pushes job IDs into a Redis queue. Multiple worker instances pull individual jobs atomically using Redis locks, guaranteeing each URL is checked exactly once per cycle across the entire fleet.
+
+---
+
+## 8. API Endpoints & Request Extraction Reference
+* For the full request extraction cheat-sheet (`req.body`, `req.params`, `req.user`, `req.query`) and endpoint summary tables, see [endpoints_cheat_sheet.md](file:///Users/sjw/Documents/API_monitor/endpoints_cheat_sheet.md).

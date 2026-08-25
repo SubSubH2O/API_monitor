@@ -20,7 +20,16 @@ async function login(req, res, next) {
     }
 }
 
+async function logout(req, res, next) {
+    try {
+        return res.status(200).send();
+    } catch (err) {
+        next(err);
+    }
+}
+
 module.exports = {
     register,
-    login
+    login,
+    logout
 }
