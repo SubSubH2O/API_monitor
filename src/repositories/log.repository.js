@@ -13,7 +13,23 @@ async function createCheckLog(url_id, http_status,latency_in_ms, is_healthy, res
     return result.rows[0];
 }
 
+async function getLogsByUrlAndUser(urlId, userId) {
+    const sql = 'SELECT * FROM check_logs cl JOIN urls u ON cl.url_id = u.url_id WHERE cl.url_id = $1 AND u.user_id = $2 ORDER BY cl.checked_at DESC';
+    const values = [urlId, userId];
+    const result = await db.query(sql, values);
+    return result.rows;
+}
+
+async function getLogByUuidAndUser(urlId, userId, checkId) {
+    const sql = 'SELECT * FROM check_logs cl JOIN urls u ON cl.url_id = u.url_id WHERE cl.url_id = $1 AND u.user_id = $2 AND check_id = $3';
+    const values = [urlId, userId, checkId];
+    const result = await db.query(sql, values);
+    return result.rows[0] || null;
+}
+
 module.exports = {
     findActiveUrls,
-    createCheckLog
+    createCheckLog,
+    getLogsByUrlAndUser,
+    getLogByUuidAndUser
 };
