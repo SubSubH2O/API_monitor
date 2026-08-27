@@ -10,7 +10,7 @@ This document tracks the implementation status of each component in the Mini API
 | :--- | :---: | :---: | :--- |
 | **1. Auth & User Management** | ✅ Complete | 8 Tests Passing | • Register with password hashing (Bcrypt)<br>• Login with JWT signing (24h expiry)<br>• Stateless Logout<br>• JWT Verification Middleware (`authenticateToken`) |
 | **2. URL / Monitor Management** | ✅ Complete | 15 Tests Passing | • Create URL with SSRF protection & 2-monitor limit<br>• List user URLs (data isolation)<br>• Pause / Resume monitor (`paused: boolean`)<br>• Delete monitor with IDOR protection |
-| **Security Utilities** | ✅ Complete | 18 Tests Passing | • Pure SSRF validator (`src/utils/urlValidator.js`)<br>• Private IP / Loopback / Cloud metadata detector<br>• Protocol & DNS resolution validator |
+| **Security & Hardening** | ✅ Complete | Verified | • `helmet` (XSS, Clickjacking, MIME sniffing protection)<br>• `cors` (Cross-origin browser communication)<br>• `express-rate-limit` (Auth brute-force attack prevention) |
 | **3. Background Worker Engine** | ✅ Complete | 4 Tests Passing | • 5-minute fixed interval scheduler (`setInterval`)<br>• HTTP ping engine with 10s timeout (`AbortSignal.timeout`)<br>• 5xx / Timeout retry state machine (2 retries max with 2s delay)<br>• Response error truncation (max 1,000 chars)<br>• Parameterized insert into `check_logs`<br>• Graceful shutdown (`SIGINT` / `SIGTERM`) |
 | **4. Check Logs API** | ✅ Complete | 8 Tests Passing | • `GET /api/urls/:id/logs` (view check history)<br>• `GET /api/urls/:id/logs/:uuid` (single log view)<br>• Strict IDOR / SQL join ownership check |
 
