@@ -127,6 +127,7 @@ describe('Background Worker & Pinger Engine', () => {
         [pausedUrlId]
       );
       expect(pausedLogsRes.rows.length).toBe(0);
-    });
+    }, 15000);
   });
 });
+

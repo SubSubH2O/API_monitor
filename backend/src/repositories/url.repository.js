@@ -15,11 +15,32 @@ async function createUrl(user_id, original_url, check_interval) {
 }
 
 async function getUrlsByUserId(userId) {
-    const sql = 'SELECT * FROM urls WHERE user_id = $1';
+    const sql = `
+        SELECT 
+            u.url_id,
+            u.user_id,
+            u.original_url,
+            u.paused,
+            u.check_interval,
+            cl.http_status AS last_status_code,
+            cl.latency_in_ms AS last_latency_ms,
+            cl.checked_at AS last_checked_at,
+            cl.is_healthy AS last_is_success
+        FROM urls u
+        LEFT JOIN LATERAL (
+            SELECT http_status, latency_in_ms, checked_at, is_healthy
+            FROM check_logs
+            WHERE url_id = u.url_id
+            ORDER BY checked_at DESC
+            LIMIT 1
+        ) cl ON true
+        WHERE u.user_id = $1
+    `;
     const values = [userId];
     const result = await db.query(sql, values);
     return result.rows;
 }
+
 
 async function getUrlByIdAndUserId(urlId, userId) {
     const sql = 'SELECT * FROM urls WHERE url_id = $1 AND user_id = $2';
