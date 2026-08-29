@@ -1,0 +1,25 @@
+const BASE_URL = 'http://localhost:3000/api';
+
+export async function apiClient(endpoint, options = {}) {
+    let header = {'Content-Type': 'application/json'};
+
+    const token = localStorage.getItem('token');
+    if (token) {
+        header = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        };
+    }
+    const url = `${BASE_URL}${endpoint}`;
+    const response = await fetch(url, {
+        ...options,
+        headers: header,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(data.message || data.error ||  `HTTP error ${response.status}`);
+    }
+    return data;
+
+}
