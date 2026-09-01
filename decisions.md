@@ -64,3 +64,14 @@ This document records key decisions made during the requirements, design, and im
 * **Decision**: Intercept `SIGINT` and `SIGTERM` signals to close the HTTP server, clear the background timer, drain in-flight URL checks, and gracefully close the database connection pool (`await pool.end()`).
 * **Rationale**: Prevents data corruption during restarts/deployments, finishes in-flight checks, and avoids leaving dangling ghost connections on the PostgreSQL server.
 
+---
+
+## 10. Frontend Architecture & Token Storage Strategy
+* **Decision**:
+  1. Multi-route SPA structure using `react-router-dom` (`/login`, `/register`, `/`, `/monitors/:id/logs`).
+  2. Minimalist black & orange developer telemetry palette (`#08080a` base, `#f97316` accent, `JetBrains Mono` telemetry metrics).
+  3. Client-side JWT storage in `localStorage` synchronized with a centralized React `AuthContext` for our stateless Bearer token backend architecture.
+  4. Division of work: AI scaffolds design/layout/Tailwind styling; User implements state management, fetch layers, auth guards, polling, and error recovery.
+* **Rationale**: Multi-route allows deep-linking and bookmarking logs for specific monitors. `localStorage` + `AuthContext` fits stateless Bearer auth without complex cookie-proxy configurations for an MVP.
+
+
