@@ -11,7 +11,7 @@ This document tracks the implementation status of each component in the Mini API
 | **1. Auth & User Management** | ✅ Complete | 8 Tests Passing | • Register with password hashing (Bcrypt)<br>• Login with JWT signing (24h expiry)<br>• Stateless Logout<br>• JWT Verification Middleware (`authenticateToken`) |
 | **2. URL / Monitor Management** | ✅ Complete | 15 Tests Passing | • Create URL with SSRF protection & atomic 2-monitor quota (`SELECT ... FOR UPDATE`)<br>• List user URLs with live 24h uptime aggregation (`LEFT JOIN LATERAL`)<br>• Pause / Resume monitor (`paused: boolean`)<br>• Delete monitor with IDOR protection |
 | **Security & Hardening** | ✅ Complete | Verified | • `helmet` (XSS, Clickjacking, MIME sniffing protection)<br>• `cors` (Cross-origin browser communication)<br>• `express-rate-limit` (Auth brute-force attack prevention) |
-| **3. Background Worker Engine** | ✅ Complete | 4 Tests Passing | • 5-minute fixed interval scheduler (`setInterval`)<br>• Sliding concurrency pool (capped at 10 workers)<br>• HTTP ping engine with 10s timeout (`AbortSignal.timeout`)<br>• 5xx / Timeout retry state machine (2 retries max with 2s delay)<br>• Response error truncation (max 1,000 chars)<br>• Parameterized insert into `check_logs`<br>• Graceful shutdown (`SIGINT` / `SIGTERM`) |
+| **3. Background Worker Engine** | ✅ Complete | 5 Tests Passing | • 5-minute fixed interval scheduler (`setInterval`)<br>• Sliding concurrency pool (capped at 10 workers)<br>• HTTP ping engine with 10s timeout (`AbortSignal.timeout`)<br>• 5xx / Timeout retry state machine (2 retries max with 2s delay)<br>• 24-hour scheduled log cleaner (7-day retention)<br>• Response error truncation (max 1,000 chars)<br>• Parameterized insert into `check_logs`<br>• Graceful shutdown (`SIGINT` / `SIGTERM`) |
 | **4. Check Logs API** | ✅ Complete | 8 Tests Passing | • `GET /api/urls/:id/logs` (view check history)<br>• `GET /api/urls/:id/logs/:uuid` (single log view)<br>• Strict IDOR / SQL join ownership check |
 | **5. React SPA Frontend** | ✅ Complete | Build Verified | • Dual-theme engine (Obsidian Black/Orange & Crisp White/Blue)<br>• Centralized API client with JWT Bearer injection<br>• Auth state management (`AuthContext`) & Protected Routes<br>• Monitor cards with live 24h uptime badge<br>• Full Monitor CRUD with SSRF & 2-slot cap feedback<br>• Telemetry Diagnostics & Expandable 5xx Log Accordion |
 
@@ -19,10 +19,10 @@ This document tracks the implementation status of each component in the Mini API
 
 ## Test Suite & Build Summary
 
-* **Backend Test Suite:** **53 Passed / 53 Total**
+* **Backend Test Suite:** **54 Passed / 54 Total**
   * `tests/auth.test.js` — **8/8 passing**
   * `tests/urls.test.js` — **15/15 passing**
   * `tests/urlValidator.test.js` — **18/18 passing**
-  * `tests/worker.test.js` — **4/4 passing**
+  * `tests/worker.test.js` — **5/5 passing**
   * `tests/logs.test.js` — **8/8 passing**
 * **Frontend SPA Build:** **Vite v6 Production Build Successful** (`npm run build` passing in 1.05s)

@@ -110,3 +110,15 @@ This document records key decisions made during the requirements, design, and im
   2. Prevents worker starvation: unlike rigid batching (chunking), a slow 10s URL does not block other workers from continuing down the queue.
   3. Scoped closure inside `runMonitoringCycle` prevents race conditions or shared state contamination between different 5-minute interval ticks.
 
+---
+
+## 14. Daily Scheduled Log Purge & 7-Day Retention Policy
+* **Decision**:
+  1. Check logs are retained for **7 days**.
+  2. Scheduled cleanup executes once every 24 hours (`24 * 60 * 60 * 1000`) managed by a dedicated `cleanerTimerId` decoupled from the 5-minute ping loop.
+  3. Query: `DELETE FROM check_logs WHERE checked_at < NOW() - ($1 * INTERVAL '1 day')`.
+  4. Both `monitorTimerId` and `cleanerTimerId` are cleanly cleared during graceful shutdown via `stopWorker()`.
+* **Rationale**:
+  1. Prevents unbounded database growth and disk bloat while retaining sufficient historical data for weekly uptime calculations.
+  2. Running cleanup daily (instead of every 5 minutes) minimizes database I/O and index churn.
+  3. Uses sequential scan rather than adding an extra index on `checked_at`, avoiding write overhead on every 5-minute ping insert.

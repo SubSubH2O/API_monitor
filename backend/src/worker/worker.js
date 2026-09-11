@@ -2,7 +2,8 @@ const logRepo = require('../repositories/log.repository');
 const { isValidUrl } = require('../utils/urlValidator');
 const { checkUrlWithRetry } = require('./pinger');
 
-let timerId = null;
+let monitorTimerId = null;
+let cleanerTimerId = null;
 const MAXWORKER = 10;
 
 
@@ -43,24 +44,51 @@ async function runMonitoringCycle() {
     await Promise.allSettled(pool);
 }
 
-function startWorker(intervalMs = 5 * 60 * 1000) {
-    runMonitoringCycle().catch(console.error);
-    timerId = setInterval(() => {
-        runMonitoringCycle().catch(console.error);
-    }, intervalMs);
+async function runCleanerCycle(days = 7) {
+    try {
+        const deletedCount = await logRepo.deleteLogsOlderThanDays(days);
+        if (deletedCount > 0) {
+            console.log(`[Worker Cleaner] Purged ${deletedCount} logs older than ${days} days.`);
+        }
+        return deletedCount;
+    } catch (err) {
+        console.error('[Worker Cleaner Error]', err);
+    }
+}
 
-    return timerId;
+function startWorker(
+    monitorIntervalMs = 5 * 60 * 1000, 
+    cleanerIntervalMs = 24 * 60 * 60 * 1000,
+    retentionDays = 7
+) {
+    runMonitoringCycle().catch(console.error);
+    runCleanerCycle(retentionDays).catch(console.error);
+
+    monitorTimerId = setInterval(() => {
+        runMonitoringCycle().catch(console.error);
+    }, monitorIntervalMs);
+
+    cleanerTimerId = setInterval(() => {
+        runCleanerCycle(retentionDays).catch(console.error);
+    }, cleanerIntervalMs);
+
+    return { monitorTimerId, cleanerTimerId };
 }
 
 function stopWorker() {
-    if (timerId) {
-        clearInterval(timerId);
-        timerId = null;
+    if (monitorTimerId) {
+        clearInterval(monitorTimerId);
+        monitorTimerId = null;
+    }
+    if (cleanerTimerId) {
+        clearInterval(cleanerTimerId);
+        cleanerTimerId = null;
     }
 }
 
 module.exports = {
     runMonitoringCycle,
+    runCleanerCycle,
     startWorker,
     stopWorker
 };

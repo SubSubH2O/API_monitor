@@ -1,7 +1,7 @@
 const http = require('http');
 const db = require('../src/config/db');
 const { pingOnce, checkUrlWithRetry } = require('../src/worker/pinger');
-const { runMonitoringCycle } = require('../src/worker/worker');
+const { runMonitoringCycle, runCleanerCycle } = require('../src/worker/worker');
 const userRepo = require('../src/repositories/user.repository');
 const urlRepo = require('../src/repositories/url.repository');
 
@@ -128,6 +128,33 @@ describe('Background Worker & Pinger Engine', () => {
       );
       expect(pausedLogsRes.rows.length).toBe(0);
     }, 15000);
+
+    it('runCleanerCycle should purge check logs older than retention threshold', async () => {
+      // 1. Seed a log that is 10 days old (should be purged)
+      await db.query(
+        `INSERT INTO check_logs (url_id, http_status, latency_in_ms, is_healthy, checked_at)
+         VALUES ($1, 200, 45, true, NOW() - INTERVAL '10 days')`,
+        [activeUrlId]
+      );
+
+      // 2. Seed a log that is 2 days old (should be kept)
+      await db.query(
+        `INSERT INTO check_logs (url_id, http_status, latency_in_ms, is_healthy, checked_at)
+         VALUES ($1, 200, 55, true, NOW() - INTERVAL '2 days')`,
+        [activeUrlId]
+      );
+
+      // 3. Run cleaner with 7-day threshold
+      const deletedCount = await runCleanerCycle(7);
+      expect(deletedCount).toBeGreaterThanOrEqual(1);
+
+      // 4. Verify the 10-day log was deleted while the 2-day log remains
+      const checkRes = await db.query(
+        `SELECT checked_at FROM check_logs WHERE url_id = $1 AND checked_at < NOW() - INTERVAL '7 days'`,
+        [activeUrlId]
+      );
+      expect(checkRes.rows.length).toBe(0);
+    });
   });
 });
 

@@ -284,3 +284,24 @@ ws.onmessage = (event) => {
    * As soon as any worker completes a task, it immediately picks up the next item without waiting for peers.
    * Guaranteed maximum utilization with bounded memory and socket usage.
    * Critical: `try/catch` must wrap the inner task inside the `while` loop so one failed task does not terminate the worker prematurely.
+
+---
+
+## 15. Database Maintenance: Data Retention & PostgreSQL Intervals
+
+### The Necessity of Data Retention Policies
+* High-frequency logging tables (`check_logs`) grow without bound if unchecked.
+* Without a retention purge, table and index sizes swell, disk usage rises, backups become slow, and vacuuming degrades performance.
+
+### The PostgreSQL `INTERVAL` Gotcha
+* `INTERVAL` is a literal constructor in PostgreSQL grammar. Writing `INTERVAL $1` fails with `column "interval" does not exist`.
+* **The safe parameterized pattern:**
+  ```sql
+  NOW() - ($1 * INTERVAL '1 day')
+  ```
+  Pass the integer `$1` (e.g. `7`), which is multiplied by the `1 day` interval unit.
+
+### The Index Trade-off for Infrequent Batch Jobs
+* Not every column in a `WHERE` clause needs an index.
+* Indexes speed up reads (`SELECT`, `DELETE`) but **slow down every write (`INSERT`, `UPDATE`)**.
+* For high-frequency inserts (every 5 minutes) and very low-frequency deletes (once every 24 hours), a fast sequential scan on a small/medium table is far more efficient than paying the write penalty on every single insert 24/7.

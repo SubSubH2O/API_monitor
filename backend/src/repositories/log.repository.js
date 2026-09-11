@@ -27,9 +27,17 @@ async function getLogByUuidAndUser(urlId, userId, checkId) {
     return result.rows[0] || null;
 }
 
+async function deleteLogsOlderThanDays(days = 7) {
+    const sql = 'DELETE FROM check_logs WHERE checked_at < NOW() - ($1 * INTERVAL \'1 day\')';
+    const values = [days];
+    const result = await db.query(sql, values);
+    return result.rowCount;
+}
+
 module.exports = {
     findActiveUrls,
     createCheckLog,
     getLogsByUrlAndUser,
-    getLogByUuidAndUser
+    getLogByUuidAndUser,
+    deleteLogsOlderThanDays
 };
