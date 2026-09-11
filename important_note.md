@@ -222,3 +222,65 @@ ws.onmessage = (event) => {
 
 ## 11. API Endpoints & Request Extraction Reference
 * For the full request extraction cheat-sheet (`req.body`, `req.params`, `req.user`, `req.query`) and endpoint summary tables, see [endpoints_cheat_sheet.md](file:///Users/sjw/Documents/API_monitor/endpoints_cheat_sheet.md).
+
+---
+
+## 12. Concurrency: Check-Then-Act Races & Pessimistic Locking (`FOR UPDATE`)
+
+### The Check-Then-Act Race Condition (TOCTOU)
+* **What happens:** Two rapid requests check a limit (e.g. `COUNT(*) < 2`), both observe count = 1 at the same time, and both proceed to insert, resulting in 3 records and bypassing the business quota.
+* **Why application-level checks fail:** Node.js event loop interleaves async operations. While request 1 is waiting on DNS resolution or database I/O, request 2 reads the uncommitted state.
+
+### The Fix: Pessimistic Locking with `SELECT ... FOR UPDATE`
+1. **Explicit Client Connection:** Transactions (`BEGIN ... COMMIT`) must run on a single dedicated client checked out via `pool.connect()`, not via `pool.query()`.
+2. **Locking the Parent Row:** When checking limits for a collection that could have 0 rows, you cannot lock the child table (`SELECT ... FROM urls FOR UPDATE` locks 0 rows). You must lock the parent record in `users`:
+   ```sql
+   SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE;
+   ```
+   Any other transaction attempting to lock or update this user will block until the first transaction commits or rolls back.
+3. **The Cardinal Rule of Database Transactions:**
+   * **Never perform network calls (DNS lookups, HTTP requests) inside a database transaction.**
+   * Network I/O takes hundreds of milliseconds, holding exclusive locks and exhausting the database connection pool (Connection Starvation). Always validate and resolve networks *before* opening the transaction.
+
+---
+
+## 13. SQL: Aggregations, GROUP BY, and JOIN Mechanics
+
+### The Core Mental Model of `GROUP BY`
+* **Without `GROUP BY`:** Aggregate functions (`COUNT`, `SUM`, `AVG`) collapse all matching rows across the entire table into a single overall scalar output.
+* **With `GROUP BY column`:** SQL sorts the rows into independent piles (buckets) based on distinct values of that column. Aggregate calculations run separately for each pile, producing **1 output row per group**.
+* **The Non-Aggregated Column Rule:** Any column present in the `SELECT` list that is not wrapped in an aggregate function *must* be included in the `GROUP BY` clause.
+
+### Conditional Aggregations (`COUNT(CASE WHEN...)` vs `SUM`)
+* `COUNT(expr)` increments only for non-null values.
+* Pattern for percentages:
+  ```sql
+  COUNT(CASE WHEN is_healthy = true THEN 1 END) * 100.0 / COUNT(*)
+  ```
+  * Note the `100.0` (with decimal): prevents integer truncation in SQL engines that perform integer division by default.
+
+### `INNER JOIN` vs. `LEFT JOIN` in Analytics
+* **`INNER JOIN`**: Requires a match on **both** sides. If a URL was just added and has zero check logs in the time window, the URL row is completely eliminated from the result set.
+* **`LEFT JOIN`**: Preserves all rows from the left table (`urls`). If no matching logs exist in `check_logs`, the joined columns contain `NULL`. Use `COALESCE(...)` to gracefully fall back to 0% or `NULL` instead of dropping the monitor from the UI.
+
+---
+
+## 14. Node.js Backend Concurrency: Uncontrolled vs. Batched vs. Sliding Pool
+
+### The Pitfalls of Naive `Promise.all`
+* Running `Promise.all(urls.map(...))` triggers every asynchronous task immediately.
+* At scale ($N \ge 100$), this causes socket descriptor exhaustion (`EMFILE`), spikes event loop lag, and overwhelms network interfaces.
+
+### Three Concurrency Models:
+
+1. **Sequential (`for ... of await`)**:
+   * One task finishes before the next begins.
+   * Total time = $\sum t_i$. Too slow for high-volume background tasks.
+2. **Fixed Chunking / Batching**:
+   * Slices array into chunks of size $K$. Waits for `Promise.all(chunk)` before next chunk.
+   * Bottleneck: If 1 URL in a chunk takes 10s and 9 URLs take 50ms, 9 worker slots sit idle for 9.95s waiting for the chunk to complete.
+3. **Sliding Worker Pool (Optimal)**:
+   * Launches $K$ workers running concurrent `while` loops against a shared atomic index cursor (`currentIndex++`).
+   * As soon as any worker completes a task, it immediately picks up the next item without waiting for peers.
+   * Guaranteed maximum utilization with bounded memory and socket usage.
+   * Critical: `try/catch` must wrap the inner task inside the `while` loop so one failed task does not terminate the worker prematurely.

@@ -13,6 +13,7 @@ Categories, not a sequence — apply whichever's relevant, whenever it comes up.
 - **Implementation** (core logic, tests, bug fixes) — small illustrative snippets only, never full solutions; ask what could go wrong / what I've traced before jumping in
 
 ## Always
+- Keep code minimal, clean, and easy to understand.
 - Explain simply, with real-world analogies — I need to understand, not just hear the right term
 - Critique, don't rewrite — point out missing edge cases, bad naming, N+1s, missing constraints
 - Explain alternatives and trade-offs for my choices, not just whether they're right

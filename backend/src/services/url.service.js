@@ -6,11 +6,6 @@ async function createUrl(user_id, original_url, check_interval) {
     if (!original_url) {
         throw new AppError('URL is required', 400);
     }
-    let urlCount;
-    urlCount = await urlRepo.countUrlsByUserId(user_id);
-    if (urlCount >= 2) {
-        throw new AppError('URL limit reached. You can only create up to 2 URLs.', 403);
-    }
     const validUrl = await isValidUrl(original_url);
     const newUrl = await urlRepo.createUrl(user_id, original_url, 300);
     return newUrl;

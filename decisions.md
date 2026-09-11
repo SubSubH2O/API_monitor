@@ -74,4 +74,39 @@ This document records key decisions made during the requirements, design, and im
   4. Division of work: AI scaffolds design/layout/Tailwind styling; User implements state management, fetch layers, auth guards, polling, and error recovery.
 * **Rationale**: Multi-route allows deep-linking and bookmarking logs for specific monitors. `localStorage` + `AuthContext` fits stateless Bearer auth without complex cookie-proxy configurations for an MVP.
 
+---
+
+## 11. Atomic Monitor Quota Enforcement via Pessimistic Locking (`SELECT ... FOR UPDATE`)
+* **Decision**:
+  1. URL format and SSRF DNS validation (`isValidUrl`) execute **outside and prior to** the database transaction.
+  2. Monitor quota enforcement uses an exclusive row lock on the parent user record (`SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE`) inside a PostgreSQL transaction (`BEGIN ... COMMIT / ROLLBACK`).
+  3. Quota check (`COUNT(*) FROM urls WHERE user_id = $1`) and insertion (`INSERT INTO urls`) run on the same locked client connection.
+* **Rationale**:
+  1. Prevents check-then-act (TOCTOU) race conditions when concurrent requests attempt to bypass the 2-monitor limit.
+  2. Locking `users` is required because a user with 0 monitors has no rows in `urls` to lock (`SELECT ... FROM urls ... FOR UPDATE` returns 0 rows and locks nothing).
+  3. Keeping external network I/O (DNS resolution) outside the transaction prevents connection pool exhaustion and long lock contention.
+
+---
+
+## 12. Real-Time 24-Hour Uptime Metric Aggregation via Single Query
+* **Decision**:
+  1. 24-hour uptime percentage is calculated inside `getUrlsByUserId` using a `LEFT JOIN LATERAL` aggregation on `check_logs`.
+  2. Formula: `ROUND(COUNT(CASE WHEN is_healthy = true THEN 1 END) * 100.0 / NULLIF(COUNT(*), 0), 1)`.
+  3. The resulting `uptime_percentage_24h` is returned directly with monitor listings for single-request dashboard rendering.
+* **Rationale**:
+  1. Prevents frontend N+1 API requests (avoiding separate stats queries for every monitor card).
+  2. `NULLIF(COUNT(*), 0)` prevents PostgreSQL division-by-zero crashes on freshly created monitors with 0 check logs.
+  3. `LEFT JOIN LATERAL` allows correlated subquery execution per URL while benefiting from the existing `(url_id, checked_at DESC)` index.
+
+---
+
+## 13. Controlled Concurrency via In-Memory Sliding Worker Pool
+* **Decision**:
+  1. The background worker uses an in-memory sliding pool pattern capped at `MAXWORKER = 10` concurrent requests (`Math.min(MAXWORKER, activeUrls.length)`).
+  2. Workers run concurrent `while` loops sharing a single incrementing cursor (`currentIndex++`) over the batch of active URLs.
+  3. Individual checks are wrapped in isolated `try/catch` blocks inside the `while` loop, and the orchestrator awaits `Promise.allSettled(pool)`.
+* **Rationale**:
+  1. Prevents outbound socket exhaustion, DNS throttling, and server memory spikes caused by unbounded `Promise.allSettled(urls.map(...))`.
+  2. Prevents worker starvation: unlike rigid batching (chunking), a slow 10s URL does not block other workers from continuing down the queue.
+  3. Scoped closure inside `runMonitoringCycle` prevents race conditions or shared state contamination between different 5-minute interval ticks.
 

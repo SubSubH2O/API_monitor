@@ -1,4 +1,6 @@
 const db = require('../config/db');
+const { pool } = require(`../config/db`);
+const AppError = require('../utils/AppError');
 
 async function countUrlsByUserId(userId) {
     const sql = 'SELECT COUNT(*) FROM urls WHERE user_id = $1';
@@ -8,10 +10,30 @@ async function countUrlsByUserId(userId) {
 }
 
 async function createUrl(user_id, original_url, check_interval) {
-    const sql = 'INSERT INTO urls (user_id, original_url, check_interval) VALUES ($1, $2, $3) RETURNING *';
-    const values = [user_id, original_url, check_interval];
-    const result = await db.query(sql, values);
-    return result.rows[0];
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [user_id]);
+
+        const countRes = await client.query('SELECT COUNT(*) FROM urls WHERE user_id = $1', [user_id]);
+        const urlCount = parseInt(countRes.rows[0].count, 10);
+        if (urlCount >= 2) {
+            throw new AppError('URL limit reached. You can only create up to 2 URLs.', 403);
+        }
+
+        const result = await client.query('INSERT INTO urls (user_id, original_url, check_interval) VALUES ($1, $2, $3) RETURNING *', [user_id, original_url, check_interval]);
+        
+        await client.query('COMMIT');
+
+        return result.rows[0];    
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
 }
 
 async function getUrlsByUserId(userId) {
@@ -25,7 +47,8 @@ async function getUrlsByUserId(userId) {
             cl.http_status AS last_status_code,
             cl.latency_in_ms AS last_latency_ms,
             cl.checked_at AS last_checked_at,
-            cl.is_healthy AS last_is_success
+            cl.is_healthy AS last_is_success,
+            stats.uptime_percentage_24h
         FROM urls u
         LEFT JOIN LATERAL (
             SELECT http_status, latency_in_ms, checked_at, is_healthy
@@ -34,13 +57,19 @@ async function getUrlsByUserId(userId) {
             ORDER BY checked_at DESC
             LIMIT 1
         ) cl ON true
+        LEFT JOIN LATERAL (
+            SELECT 
+                ROUND(COUNT(CASE WHEN is_healthy = true THEN 1 END) * 100.0 / NULLIF(COUNT(*), 0), 1) AS uptime_percentage_24h
+            FROM check_logs
+            WHERE url_id = u.url_id 
+              AND checked_at >= NOW() - INTERVAL '24 hours'
+        ) stats ON true
         WHERE u.user_id = $1
     `;
     const values = [userId];
     const result = await db.query(sql, values);
     return result.rows;
 }
-
 
 async function getUrlByIdAndUserId(urlId, userId) {
     const sql = 'SELECT * FROM urls WHERE url_id = $1 AND user_id = $2';

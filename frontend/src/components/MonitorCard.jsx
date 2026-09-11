@@ -9,7 +9,17 @@ export function MonitorCard({
   isToggling = false, 
   isDeleting = false 
 }) {
-  const { url_id, original_url, url, paused, last_status_code, last_latency_ms, last_checked_at, last_is_success } = monitor;
+  const { 
+    url_id, 
+    original_url, 
+    url, 
+    paused, 
+    last_status_code, 
+    last_latency_ms, 
+    last_checked_at, 
+    last_is_success,
+    uptime_percentage_24h 
+  } = monitor;
   const targetUrl = original_url || url;
   const isPaused = paused === true;
   // Determine status style
@@ -92,7 +102,7 @@ export function MonitorCard({
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t border-[var(--border-subtle)]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[var(--border-subtle)]">
         
         {/* Status Code */}
         <div className="flex flex-col">
@@ -116,8 +126,22 @@ export function MonitorCard({
           </span>
         </div>
 
+        {/* 24h Uptime */}
+        <div className="flex flex-col">
+          <span className="text-[11px] font-mono text-[var(--text-dim)] uppercase">Uptime (24h)</span>
+          <span className="text-sm font-mono font-bold mt-0.5">
+            {uptime_percentage_24h !== null && uptime_percentage_24h !== undefined ? (
+              <span className={Number(uptime_percentage_24h) >= 99 ? 'text-emerald-500' : Number(uptime_percentage_24h) >= 90 ? 'text-amber-500' : 'text-rose-500'}>
+                {uptime_percentage_24h}%
+              </span>
+            ) : (
+              <span className="text-[var(--text-dim)] font-normal">—</span>
+            )}
+          </span>
+        </div>
+
         {/* Last Checked */}
-        <div className="flex flex-col col-span-2 sm:col-span-1">
+        <div className="flex flex-col">
           <span className="text-[11px] font-mono text-[var(--text-dim)] uppercase">Last Checked</span>
           <span className="text-xs font-mono text-[var(--text-muted)] mt-1 flex items-center gap-1 truncate">
             <Clock className="w-3 h-3 text-[var(--text-dim)] flex-shrink-0" />
