@@ -305,3 +305,46 @@ ws.onmessage = (event) => {
 * Not every column in a `WHERE` clause needs an index.
 * Indexes speed up reads (`SELECT`, `DELETE`) but **slow down every write (`INSERT`, `UPDATE`)**.
 * For high-frequency inserts (every 5 minutes) and very low-frequency deletes (once every 24 hours), a fast sequential scan on a small/medium table is far more efficient than paying the write penalty on every single insert 24/7.
+
+---
+
+## 16. Architecture & Infrastructure: Nginx, Kubernetes, and Monolith vs. Microservices
+
+### Nginx (The Front Door & Reverse Proxy)
+* **Static File Serving:** Delivers static assets (`HTML`, `CSS`, `JS`, images) directly from disk at high speed without burdening Node's single-threaded event loop.
+* **Reverse Proxy:** Directs incoming traffic based on URL paths (`/` $\rightarrow$ frontend files, `/api/*` $\rightarrow$ Express on port 3000).
+* **SSL Termination:** Handles HTTPS/TLS encryption at the network boundary, passing decrypted internal HTTP traffic to the backend.
+
+### Kubernetes (Fleet Orchestrator)
+* Automated cluster management across multiple physical/cloud machines (nodes).
+* Automates container restarts upon node failures, handles dynamic autoscaling (traffic surges), and executes rolling zero-downtime deployments.
+* **Trade-off:** Massive operational complexity. Only justified when managing distributed clusters with dozens/hundreds of microservices.
+
+### Monolith vs. Microservices
+* **Modular Monolith:** All business domains (Auth, Monitors, Logs, Workers) reside in a single codebase, run in a single process, and share a relational database.
+  * *Advantages:* Simple deployment, low network latency, direct SQL joins, transactional consistency (ACID), straightforward testing and debugging.
+* **Microservices:** Splits each business domain into independent codebases, processes, and private databases.
+  * *Trade-offs:* High operational overhead, network latency, distributed transaction complexity, network failure modes.
+
+---
+
+## 17. Containerization & Docker Compose Fundamentals
+
+### Variable Interpolation vs. Container Runtime Injection
+* **YAML Interpolation (`${VAR}`):** Evaluated **on the host machine** by the Docker CLI at parse time before any containers are built or launched. By default, it reads the root `.env` file where `docker-compose.yml` resides.
+* **Container Injection (`env_file:` & `environment:`):** Pours environment variables directly into the Linux container's runtime process (`process.env`).
+* **Precedence Rule:** An `environment:` block inside `docker-compose.yml` **always overrides** identical keys loaded from an `env_file:`. This allows services to safely share local `.env` files while Docker Compose overrides container-specific networking URLs (e.g. `postgres:5432` instead of `localhost:5432`).
+
+### The PostgreSQL `initdb` Volume Gotcha
+* `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` environment variables are **only evaluated once**, during the initial creation of the database cluster when the volume is completely empty.
+* If a container is stopped and restarted with a changed `POSTGRES_PASSWORD` in `.env`, PostgreSQL **will ignore the new password** and continue using the one stored in the persisted `postgres_data` volume.
+* **To apply new credentials in local development:** You must tear down the container and destroy the volume:
+  ```bash
+  docker compose down -v
+  docker compose up -d
+  ```
+
+### `.dockerignore` for Secrets Protection
+* Docker build contexts (`COPY . .`) copy all files from the folder into the container image unless excluded.
+* Leaving `.env` out of `.dockerignore` bakes secrets directly into the static layers of the Docker image, leaking credentials if the image is pushed to a container registry (e.g. Docker Hub, ECR).
+* Always add `.env`, `*.env`, and `node_modules` to `.dockerignore`.

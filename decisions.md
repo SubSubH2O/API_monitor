@@ -122,3 +122,15 @@ This document records key decisions made during the requirements, design, and im
   1. Prevents unbounded database growth and disk bloat while retaining sufficient historical data for weekly uptime calculations.
   2. Running cleanup daily (instead of every 5 minutes) minimizes database I/O and index churn.
   3. Uses sequential scan rather than adding an extra index on `checked_at`, avoiding write overhead on every 5-minute ping insert.
+
+---
+
+## 15. Docker Compose Environment Variable Orchestration & Credential Parameterization
+* **Decision**:
+  1. Parameterize database credentials in `docker-compose.yml` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) using host-level YAML interpolation (`${DB_USER}`, `${DB_PASSWORD}`, `${DB_NAME}`) sourced from a root `.env`.
+  2. Dynamically construct `DATABASE_URL` for the backend service in `docker-compose.yml` using the same interpolated variables (`postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}`).
+  3. Maintain committed `.env.example` templates at the root and inside `./backend` with placeholder values.
+* **Rationale**:
+  1. Prevents accidental leakage of plain-text passwords into version control (`.env` remains in `.gitignore`).
+  2. Eliminates configuration drift: changing the database password in root `.env` updates both the Postgres service and the backend connection string simultaneously.
+  3. Preserves developer experience: the backend's `environment:` block overrides the `DATABASE_URL` inside `backend/.env`, allowing local development on the host (`localhost:5432`) and containerized execution (`postgres:5432`) to coexist cleanly without manual file editing.

@@ -1,26 +1,25 @@
-USERS
-- user_id (Primary Key)
-- username
-- email (Unique)
-- password_hash
-- created_at
-
-URLS
-- url_id (Primary Key)
-- user_id (Foreign Key referencing USERS.user_id)
-- original_url
-- paused (Boolean)
-- check_interval
-
-
-CHECK_LOGS
-- check_id (Primary Key)
-- url_id (Foreign Key referencing URLS.url_id)
-- http_status
-- checked_at
-- latency_in_ms
-- is_healthy (Boolean)
-- response_message (max 1000 characters)
+-- USERS
+-- - user_id (Primary Key)
+-- - username
+-- - email (Unique)
+-- - password_hash
+-- - created_at
+-- 
+-- URLS
+-- - url_id (Primary Key)
+-- - user_id (Foreign Key referencing USERS.user_id)
+-- - original_url
+-- - paused (Boolean)
+-- - check_interval
+-- 
+-- CHECK_LOGS
+-- - check_id (Primary Key)
+-- - url_id (Foreign Key referencing URLS.url_id)
+-- - http_status
+-- - checked_at
+-- - latency_in_ms
+-- - is_healthy (Boolean)
+-- - response_message (max 1000 characters)
 
 
 
