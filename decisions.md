@@ -134,3 +134,17 @@ This document records key decisions made during the requirements, design, and im
   1. Prevents accidental leakage of plain-text passwords into version control (`.env` remains in `.gitignore`).
   2. Eliminates configuration drift: changing the database password in root `.env` updates both the Postgres service and the backend connection string simultaneously.
   3. Preserves developer experience: the backend's `environment:` block overrides the `DATABASE_URL` inside `backend/.env`, allowing local development on the host (`localhost:5432`) and containerized execution (`postgres:5432`) to coexist cleanly without manual file editing.
+
+---
+
+## 16. Asynchronous Job Processing via Distributed Queue (BullMQ + Redis)
+* **Decision**:
+  1. Refactored the background monitoring engine from an in-memory sliding pool to a decoupled Producer-Consumer pattern using **BullMQ** backed by **Redis**.
+  2. **The Producer (`enqueueUrlChecks`)**: Runs on a 5-minute interval, queries PostgreSQL for active URLs, and pipeline-inserts jobs into Redis using `monitorQueue.addBulk()` with `removeOnComplete: true`.
+  3. **The Consumer (`createMonitorWorker`)**: BullMQ Worker listening on `monitor-queue` with native `concurrency: 10`. For each job, it runs SSRF DNS validation, executes HTTP pings with retries, and inserts logs into PostgreSQL.
+  4. Graceful shutdown closes both the Worker (`await worker.close()`) and Queue (`await queue.close()`) on `SIGINT`/`SIGTERM` and test teardown.
+* **Rationale**:
+  1. **Event Loop Decoupling:** Express immediately offloads job creation to Redis in ~2ms, eliminating event loop contention between background network I/O and user HTTP requests.
+  2. **Horizontal Scalability:** Enables multiple worker containers to consume from the same Redis queue without duplicate pinging.
+  3. **Crash Resilience:** Jobs in Redis survive worker crashes and are automatically reassigned via heartbeat monitoring.
+

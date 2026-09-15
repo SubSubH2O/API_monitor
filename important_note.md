@@ -348,3 +348,22 @@ ws.onmessage = (event) => {
 * Docker build contexts (`COPY . .`) copy all files from the folder into the container image unless excluded.
 * Leaving `.env` out of `.dockerignore` bakes secrets directly into the static layers of the Docker image, leaking credentials if the image is pushed to a container registry (e.g. Docker Hub, ECR).
 * Always add `.env`, `*.env`, and `node_modules` to `.dockerignore`.
+
+---
+
+## 18. Message Queues & Distributed Background Workers (BullMQ + Redis)
+
+### Why an In-Memory Queue Fails at Scale
+* **Single Thread Contention:** Node.js executes on a single event loop. Running hundreds of simultaneous HTTP pings, DNS queries, and error payload parsing in-memory starves CPU time from user-facing HTTP requests (logins, dashboard queries).
+* **Process Loss:** If the Node process restarts, crashes, or is deployed, any in-flight in-memory jobs are lost forever.
+* **Multi-Instance Duplication:** In-memory state cannot cross process boundaries. If 3 backend replicas run behind a load balancer, each replica executes its own `setInterval` and pings every URL 3 times simultaneously.
+
+### The Producer-Consumer Architecture
+* **The Producer (`Queue.addBulk`):** Fast dispatchers that push lightweight job payloads (`{ urlId, originalUrl }`) into Redis in a single pipelined command (~2ms).
+* **The Consumer (`Worker`):** Dedicated processor instances that continuously poll or block-wait on Redis for new jobs.
+* **Controlled Concurrency:** BullMQ manages concurrency natively (e.g. `concurrency: 10`), pulling new jobs from Redis only as worker slots open up.
+
+### Critical BullMQ Gotchas & Best Practices
+1. **`maxRetriesPerRequest: null`:** BullMQ requires this setting on Redis connection options because BullMQ manages its own blocking commands (`BRPOPLPUSH`) and reconnection strategies.
+2. **`removeOnComplete` & `removeOnFail`:** Redis is an in-memory store with limited RAM. Without setting `removeOnComplete: true` and capping `removeOnFail: 100`, Redis will hold every historical job payload indefinitely, eventually causing an Out-Of-Memory (`OOM`) crash.
+3. **Graceful Shutdown & Jest Teardown:** BullMQ workers maintain persistent TCP connections. Always call `await worker.close()` and `await queue.close()` on server shutdown (`SIGINT`/`SIGTERM`) and test cleanup (`afterAll`) to prevent unhandled socket leaks (`TCPWRAP`).

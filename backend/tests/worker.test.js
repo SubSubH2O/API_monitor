@@ -1,7 +1,7 @@
 const http = require('http');
 const db = require('../src/config/db');
 const { pingOnce, checkUrlWithRetry } = require('../src/worker/pinger');
-const { runMonitoringCycle, runCleanerCycle } = require('../src/worker/worker');
+const { runMonitoringCycle, runCleanerCycle, stopWorker } = require('../src/worker/worker');
 const userRepo = require('../src/repositories/user.repository');
 const urlRepo = require('../src/repositories/url.repository');
 
@@ -32,6 +32,7 @@ describe('Background Worker & Pinger Engine', () => {
   });
 
   afterAll(async () => {
+    await stopWorker();
     await new Promise((resolve) => mockServer.close(resolve));
     await db.pool.end();
   });

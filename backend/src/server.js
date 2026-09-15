@@ -11,9 +11,9 @@ const server = app.listen(PORT, () => {
 });
 
 // Graceful Shutdown Handler (SIGINT / SIGTERM)
-function gracefulShutdown(signal) {
+async function gracefulShutdown(signal) {
     console.log(`\nReceived ${signal}. Shutting down gracefully...`);
-    stopWorker();
+    await stopWorker();
     server.close(async () => {
         console.log('HTTP server closed.');
         await db.pool.end();

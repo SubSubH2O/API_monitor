@@ -31,9 +31,13 @@ services:
     environment:
       PORT: 3000
       DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
 
   # 3. Frontend SPA Service
   frontend:
@@ -44,6 +48,14 @@ services:
       - "5173:5173"
     depends_on:
       - backend
+
+  # 4. Redis In-Memory Queue Store
+  redis:
+    image: redis:7-alpine
+    container_name: api_monitor_redis
+    restart: always
+    ports:
+      - "6379:6379"
 
 volumes:
   postgres_data:
