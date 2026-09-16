@@ -36,7 +36,10 @@ CREATE TABLE URLS (
     user_id INT NOT NULL REFERENCES USERS(user_id) ON DELETE CASCADE,
     original_url TEXT NOT NULL,
     paused BOOLEAN DEFAULT FALSE,
-    check_interval INT NOT NULL
+    check_interval INT NOT NULL,
+    webhook_url VARCHAR(500) DEFAULT NULL,
+    last_status VARCHAR(20) DEFAULT 'UNKNOWN',
+    failed_checks_count INT DEFAULT 0
 );
 
 CREATE TABLE CHECK_LOGS (

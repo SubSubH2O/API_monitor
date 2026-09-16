@@ -400,3 +400,19 @@ ws.onmessage = (event) => {
   2. The Express backend connects to Postgres via standard TCP pool (`DATABASE_URL`).
   3. Express handles AuthN & AuthZ with JWT middleware and parameterized SQL queries.
   4. RLS is not required, and Supabase's PostgREST linter warning can be safely acknowledged.
+
+---
+
+## 21. SSL Termination & Webhook Fundamentals
+
+### SSL Termination (SSL Offloading)
+* In modern cloud architectures (Render, AWS ALB, Cloudflare, Kubernetes Ingress), applications almost never manage SSL certificates (`https.createServer`) directly in Node.js.
+* The public edge reverse proxy terminates TLS/HTTPS on port 443, handles certificate encryption/auto-renewal, and forwards decrypted plain HTTP internally to the Express application (e.g. port 10000 or 3000).
+* **Benefits**: Frees up the Node.js event loop from expensive cryptographic handshakes and eliminates manual certificate management.
+
+### Webhook Mental Model: The Reverse API
+* **Standard API**: The client/user sends an HTTP request to our server (`GET /api/urls`).
+* **Webhook**: When a critical event occurs (e.g. downtime), our server sends an outbound HTTP `POST` request to an external URL provided by the user (e.g. Discord, Slack, PagerDuty).
+* **State Transition Alerting (Preventing Alert Storms)**:
+  * Only trigger notifications when health status *transitions* (`UP` $\rightarrow$ `DOWN` = Incident, `DOWN` $\rightarrow$ `UP` = Recovery).
+  * Do not fire alerts on repeated static states (e.g. repeated `DOWN` $\rightarrow$ `DOWN`), preventing alert fatigue.
