@@ -156,9 +156,17 @@ This document records key decisions made during the requirements, design, and im
   2. The workflow spins up ephemeral **PostgreSQL 16** and **Redis 7** service containers with native healthchecks on an `ubuntu-latest` runner.
   3. Automatically applies `database_schema.sql` on runner boot via `psql`.
   4. Runs the entire 55-test Jest suite using `npm ci && npm test` and verifies the frontend production bundle using `npm ci && npm run build`.
+---
+
+## 18. Managed Cloud Database Migration to Supabase via Connection Pooler (IPv4)
+* **Decision**:
+  1. Migrated production database from Render's temporary 30-day PostgreSQL free tier to **Supabase**.
+  2. Connected via Supabase's **Shared Connection Pooler** (`aws-0-<region>.pooler.supabase.com:5432`, Session Mode) rather than the direct database hostname.
+  3. Kept Supabase Row Level Security (RLS) disabled on application tables (`users`, `urls`, `check_logs`).
 * **Rationale**:
-  1. **Automated Quality Gate:** Prevents broken code, failing tests, or invalid bundle syntax from entering the `main` branch.
-  2. **Deterministic Dependency Resolution:** `npm ci` strictly honors `package-lock.json`, preventing subtle dependency drift between developer local machines and production.
-  3. **Full-Stack Regression Guard:** Validates both backend API/database contracts and frontend SPA build integrity in a single automated pipeline.
+  1. **Permanent Free Tier**: Supabase provides persistent 500MB storage without the 30-day automatic deletion imposed by Render free tier.
+  2. **IPv4 vs IPv6 Networking**: Supabase direct database connections (`db.<ref>.supabase.co`) resolve exclusively to IPv6 on free tier, which triggers `ENETUNREACH` in Render's IPv4-only outbound network environment. The Supabase connection pooler provides dual-stack IPv4 compatibility for free.
+  3. **3-Tier Architecture Isolation**: Application-level authorization is enforced in Express (`authenticate` middleware + parameterized SQL `WHERE user_id = $1`) and background BullMQ workers query across all users, making database-level RLS policies redundant and avoiding query overhead.
+
 
 

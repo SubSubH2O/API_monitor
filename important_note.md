@@ -383,3 +383,20 @@ ws.onmessage = (event) => {
 ### CI as a Deployment Gatekeeper
 * Continuous Deployment (CD) should **never deploy unverified commits**.
 * In a robust SDLC, the deployment pipeline is triggered only when the upstream CI workflow status reports `conclusion == 'success'`.
+
+---
+
+## 20. Row Level Security (RLS) vs. Application-Level Authorization
+
+### The Core Difference: Bank Teller vs. Smart Vault
+* **Application-Level Authorization (Express / Rails / Spring)**: The user talks to an API server ("the Bank Teller"). The server checks the JWT, applies business rules, and issues scoped SQL queries (`WHERE user_id = $1`). The database only talks to the trusted server connection pool.
+* **Row Level Security (RLS)**: The database itself ("the Smart Vault") checks the identity on every single row scan (`CREATE POLICY ...`).
+
+### Why Supabase Warns About RLS
+* Supabase includes **PostgREST**, an auto-generated HTTP REST API exposed to the internet.
+* If a frontend connects *directly* to Supabase without a custom backend, RLS is mandatory to prevent unauthorized data access.
+* In a **traditional 3-tier architecture** (Frontend $\rightarrow$ Express API $\rightarrow$ Database):
+  1. The client browser connects to Express, not Supabase.
+  2. The Express backend connects to Postgres via standard TCP pool (`DATABASE_URL`).
+  3. Express handles AuthN & AuthZ with JWT middleware and parameterized SQL queries.
+  4. RLS is not required, and Supabase's PostgREST linter warning can be safely acknowledged.
