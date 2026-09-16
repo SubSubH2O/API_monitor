@@ -1,6 +1,6 @@
 const { Worker } = require('bullmq');
 const redisConfig = require('../config/redis');
-const { monitorQueue, enqueueUrlChecks } = require('../queue/monitor.queue');
+const { monitorQueue, enqueueUrlChecks, closeQueue } = require('../queue/monitor.queue');
 const logRepo = require('../repositories/log.repository');
 const { isValidUrl } = require('../utils/urlValidator');
 const pinger = require('./pinger');
@@ -137,7 +137,7 @@ async function stopWorker() {
         await monitorWorker.close();
         monitorWorker = null;
     }
-    await monitorQueue.close();
+    await closeQueue();
 }
 
 module.exports = {

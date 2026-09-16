@@ -2,9 +2,16 @@ const { Queue } = require('bullmq');
 const redisConfig = require('../config/redis');
 const logRepo = require('../repositories/log.repository');
 
-const monitorQueue = new Queue('monitor-queue', {
-    connection: redisConfig,
-});
+let monitorQueue = null;
+
+function getQueue() {
+    if (!monitorQueue || monitorQueue.closing) {
+        monitorQueue = new Queue('monitor-queue', {
+            connection: redisConfig,
+        });
+    }
+    return monitorQueue;
+}
 
 async function enqueueUrlChecks() {
     try {
@@ -13,6 +20,7 @@ async function enqueueUrlChecks() {
             return 0;
         }
 
+        const queue = getQueue();
         const jobs = activeUrls.map((urlRecord) => ({
             name: 'check-url',
             data: {
@@ -25,7 +33,7 @@ async function enqueueUrlChecks() {
             },
         }));
 
-        await monitorQueue.addBulk(jobs);
+        await queue.addBulk(jobs);
         console.log(`[Queue Producer] Enqueued ${jobs.length} URL checks to Redis.`);
         return jobs.length;
     } catch (err) {
@@ -34,7 +42,18 @@ async function enqueueUrlChecks() {
     }
 }
 
+async function closeQueue() {
+    if (monitorQueue) {
+        await monitorQueue.close();
+        monitorQueue = null;
+    }
+}
+
 module.exports = {
-    monitorQueue,
+    get monitorQueue() {
+        return getQueue();
+    },
+    getQueue,
     enqueueUrlChecks,
+    closeQueue,
 };
