@@ -3,7 +3,7 @@ const redisConfig = require('../config/redis');
 const { monitorQueue, enqueueUrlChecks } = require('../queue/monitor.queue');
 const logRepo = require('../repositories/log.repository');
 const { isValidUrl } = require('../utils/urlValidator');
-const { checkUrlWithRetry } = require('./pinger');
+const pinger = require('./pinger');
 
 let monitorWorker = null;
 let monitorTimerId = null;
@@ -16,7 +16,7 @@ let cleanerTimerId = null;
 async function processUrlCheck(urlId, originalUrl) {
     try {
         await isValidUrl(originalUrl);
-        const result = await checkUrlWithRetry(originalUrl);
+        const result = await pinger.checkUrlWithRetry(originalUrl);
         await logRepo.createCheckLog(
             urlId,
             result.http_status,

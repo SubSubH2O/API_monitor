@@ -13,6 +13,16 @@ app.use(helmet());
 app.use(cors());
 
 app.use(express.json());
+
+// Cloud Healthcheck and Root Probes
+app.get('/', (req, res) => {
+    res.status(200).json({ status: 'ok', service: 'api-monitor-backend' });
+});
+
+app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'healthy' });
+});
+
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/urls', urlRoutes);
 
