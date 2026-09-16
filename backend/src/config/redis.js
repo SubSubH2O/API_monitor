@@ -9,7 +9,7 @@ function getRedisConfig() {
             port: parseInt(url.port || '6379', 10),
             username: url.username || undefined,
             password: url.password || undefined,
-            tls: url.protocol === 'rediss:' ? {} : undefined,
+            tls: (url.protocol === 'rediss:' || url.hostname.includes('upstash.io')) ? {} : undefined,
             maxRetriesPerRequest: null, // Required by BullMQ for blocking commands
         };
     }
