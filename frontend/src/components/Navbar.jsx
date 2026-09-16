@@ -19,7 +19,7 @@ export function Navbar({ user, monitorCount = 0, maxMonitors = 2, onLogout }) {
             <span className="font-bold tracking-tight text-base text-[var(--text-main)] flex items-center gap-1.5">
               PULSE <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--accent-subtle)] text-[var(--accent)] font-semibold border border-[var(--accent)]/20">API Telemetry</span>
             </span>
-            <span className="text-[11px] text-[var(--text-dim)] font-mono">Uptime & Latency Engine</span>
+            <span className="text-[11px] text-[var(--text-dim)] font-mono">Uptime & Latency Monitor</span>
           </div>
         </Link>
 

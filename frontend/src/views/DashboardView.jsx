@@ -45,11 +45,11 @@ export function DashboardView({
         
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)]">
-            Telemetry Dashboard
+            Monitors
           </h1>
           <p className="text-xs sm:text-sm text-[var(--text-muted)] font-mono mt-1 flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Active Ping Engine: Fixed 5-Minute Polling Cycle
+            5-minute check cycle
           </p>
         </div>
 
@@ -84,12 +84,12 @@ export function DashboardView({
         <StatCard
           label="Monitor Slots"
           value={`${currentCount} / ${maxMonitors}`}
-          subtext={`${maxMonitors - currentCount} slots remaining`}
+          subtext={`${maxMonitors - currentCount} available`}
           icon={Server}
           color={currentCount >= maxMonitors ? 'amber' : 'accent'}
         />
         <StatCard
-          label="Active Engines"
+          label="Active Monitors"
           value={activeCount}
           subtext={`${monitors.length - activeCount} paused`}
           icon={Activity}

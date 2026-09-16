@@ -93,7 +93,7 @@ export function TelemetryChart({ logs = [] }) {
             LATENCY & TELEMETRY (24H)
           </h2>
           <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">
-            Real-time latency trend curve with 5xx incident markers
+            Response time over time (ms)
           </p>
         </div>
 

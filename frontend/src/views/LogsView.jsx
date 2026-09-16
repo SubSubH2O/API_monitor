@@ -96,7 +96,7 @@ export function LogsView({ monitors = [] }) {
 
 
           <p className="text-xs text-[var(--text-muted)] font-mono">
-            Historical ping logs & telemetry diagnostics
+            Check logs & response times
           </p>
         </div>
 

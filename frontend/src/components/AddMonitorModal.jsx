@@ -67,7 +67,7 @@ export function AddMonitorModal({
               Add Monitored URL
             </h3>
             <p className="text-xs text-[var(--text-muted)] font-mono">
-              Engine pings target every 5 mins
+              Checks target every 5 minutes
             </p>
           </div>
         </div>
