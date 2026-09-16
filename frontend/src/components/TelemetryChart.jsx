@@ -83,9 +83,6 @@ export function TelemetryChart({ logs = [] }) {
     val: Math.round(ratio * yCeiling),
   }));
 
-  // Status bar strip: latest 30 checks
-  const recentStrip = chronological.slice(-30);
-
   return (
     <div className="theme-card p-5 sm:p-6 flex flex-col gap-5 overflow-hidden">
       
@@ -249,31 +246,6 @@ export function TelemetryChart({ logs = [] }) {
             </g>
           ))}
         </svg>
-      </div>
-
-      {/* Uptime Status Strip (30 Recent Checks) */}
-      <div className="flex flex-col gap-2 pt-1 border-t border-[var(--border-subtle)]">
-        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-dim)]">
-          <span>Uptime Status (Last {recentStrip.length} Checks)</span>
-          <span>Older &larr; &rarr; Recent</span>
-        </div>
-
-        <div className="flex items-center gap-1 sm:gap-1.5 w-full overflow-x-auto py-1">
-          {recentStrip.map((item, idx) => {
-            const isOk = (item.is_healthy ?? item.is_success) === true;
-            const latency = item.latency_in_ms ?? item.response_time_ms ?? 0;
-            const dateStr = new Date(item.checked_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            return (
-              <div
-                key={item.check_id || idx}
-                title={`${dateStr} — ${isOk ? `200 OK (${latency}ms)` : `ERROR ${item.http_status || ''} (${latency}ms)`}`}
-                className={`flex-1 min-w-[6px] sm:min-w-[8px] h-5 rounded-sm transition-transform hover:scale-125 cursor-pointer ${
-                  isOk ? 'bg-emerald-500/80 hover:bg-emerald-400' : 'bg-rose-500 hover:bg-rose-400 animate-pulse'
-                }`}
-              />
-            );
-          })}
-        </div>
       </div>
 
     </div>
