@@ -148,3 +148,17 @@ This document records key decisions made during the requirements, design, and im
   2. **Horizontal Scalability:** Enables multiple worker containers to consume from the same Redis queue without duplicate pinging.
   3. **Crash Resilience:** Jobs in Redis survive worker crashes and are automatically reassigned via heartbeat monitoring.
 
+---
+
+## 17. Automated Continuous Integration (CI) with GitHub Actions
+* **Decision**:
+  1. Configured an automated GitHub Actions pipeline (`.github/workflows/ci.yml`) triggered on `push` and `pull_request` to the `main` branch.
+  2. The workflow spins up ephemeral **PostgreSQL 16** and **Redis 7** service containers with native healthchecks on an `ubuntu-latest` runner.
+  3. Automatically applies `database_schema.sql` on runner boot via `psql`.
+  4. Runs the entire 55-test Jest suite using `npm ci && npm test` and verifies the frontend production bundle using `npm ci && npm run build`.
+* **Rationale**:
+  1. **Automated Quality Gate:** Prevents broken code, failing tests, or invalid bundle syntax from entering the `main` branch.
+  2. **Deterministic Dependency Resolution:** `npm ci` strictly honors `package-lock.json`, preventing subtle dependency drift between developer local machines and production.
+  3. **Full-Stack Regression Guard:** Validates both backend API/database contracts and frontend SPA build integrity in a single automated pipeline.
+
+

@@ -367,3 +367,19 @@ ws.onmessage = (event) => {
 1. **`maxRetriesPerRequest: null`:** BullMQ requires this setting on Redis connection options because BullMQ manages its own blocking commands (`BRPOPLPUSH`) and reconnection strategies.
 2. **`removeOnComplete` & `removeOnFail`:** Redis is an in-memory store with limited RAM. Without setting `removeOnComplete: true` and capping `removeOnFail: 100`, Redis will hold every historical job payload indefinitely, eventually causing an Out-Of-Memory (`OOM`) crash.
 3. **Graceful Shutdown & Jest Teardown:** BullMQ workers maintain persistent TCP connections. Always call `await worker.close()` and `await queue.close()` on server shutdown (`SIGINT`/`SIGTERM`) and test cleanup (`afterAll`) to prevent unhandled socket leaks (`TCPWRAP`).
+
+---
+
+## 19. Continuous Integration (CI) with GitHub Actions
+
+### `npm ci` vs. `npm install` in CI/CD Pipelines
+* **`npm install`:** Can loosely resolve dependency version ranges (`^` and `~`), and can silently mutate `package-lock.json`. It is non-deterministic across different machines.
+* **`npm ci` (Clean Install):** Strictly requires an existing `package-lock.json`. It deletes `node_modules` and installs exact commit-locked versions. It is faster, fails loudly on package mismatches, and guarantees that the CI runner builds the exact same tree as the developer's laptop.
+
+### Ephemeral Service Containers
+* GitHub Actions provides a native `services:` block allowing workflows to spin up isolated, throwaway Docker containers (`postgres`, `redis`) alongside the runner.
+* Healthchecks (`pg_isready`, `redis-cli ping`) ensure that background service daemons are fully initialized and listening on their ports before any test steps execute.
+
+### CI as a Deployment Gatekeeper
+* Continuous Deployment (CD) should **never deploy unverified commits**.
+* In a robust SDLC, the deployment pipeline is triggered only when the upstream CI workflow status reports `conclusion == 'success'`.

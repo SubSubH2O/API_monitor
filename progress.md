@@ -15,6 +15,7 @@ This document tracks the implementation status of each component in the Mini API
 | **4. Check Logs API** | ✅ Complete | 8 Tests Passing | • `GET /api/urls/:id/logs` (view check history)<br>• `GET /api/urls/:id/logs/:uuid` (single log view)<br>• Strict IDOR / SQL join ownership check |
 | **5. React SPA Frontend** | ✅ Complete | Build Verified | • Dual-theme engine (Obsidian Black/Orange & Crisp White/Blue)<br>• Centralized API client with JWT Bearer injection<br>• Auth state management (`AuthContext`) & Protected Routes<br>• Monitor cards with live 24h uptime badge<br>• Full Monitor CRUD with SSRF & 2-slot cap feedback<br>• Telemetry Diagnostics & Expandable 5xx Log Accordion |
 | **6. Docker & Redis Infrastructure** | ✅ Complete | Verified (`docker compose up`) | • Multi-container orchestration (`postgres`, `redis`, `backend`, `frontend`)<br>• Dynamic host-level environment variable interpolation<br>• Secret protection with `.env.example` templates and `.dockerignore`<br>• Automated database schema bootstrap (`01-init.sql`)<br>• Healthcheck-governed service dependencies (`service_healthy`) |
+| **7. CI/CD Pipeline** | ✅ Complete | Automated (GitHub Actions) | • GitHub Actions workflow triggered on push/PR to `main`<br>• Ephemeral PostgreSQL 16 and Redis 7 service containers with healthchecks<br>• Automated database schema initialization<br>• Deterministic dependency installs via `npm ci`<br>• Full regression test suite execution (55 Jest tests)<br>• Production frontend SPA bundling check (`npm run build`) |
 
 ---
 
