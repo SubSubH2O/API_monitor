@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Play, Pause, Trash2, ArrowRight, Clock, Activity, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ExternalLink, Play, Pause, Trash2, ArrowRight, Clock, Activity, AlertTriangle, CheckCircle2, Bell } from 'lucide-react';
 
 export function MonitorCard({ 
   monitor, 
@@ -75,6 +75,15 @@ export function MonitorCard({
               <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot} ${!isPaused ? 'animate-pulse' : ''}`} />
               {statusBadge.label}
             </div>
+            {monitor.webhook_url && (
+              <span 
+                className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/30 flex items-center gap-1 font-semibold"
+                title={`Webhook: ${monitor.webhook_url}`}
+              >
+                <Bell className="w-3 h-3" />
+                <span>WEBHOOK</span>
+              </span>
+            )}
           </div>
 
           <a 

@@ -15,17 +15,19 @@ This document tracks the implementation status of each component in the Mini API
 | **4. Check Logs API** | ✅ Complete | 8 Tests Passing | • `GET /api/urls/:id/logs` (view check history)<br>• `GET /api/urls/:id/logs/:uuid` (single log view)<br>• Strict IDOR / SQL join ownership check |
 | **5. React SPA Frontend** | ✅ Complete | Build Verified | • Dual-theme engine (Obsidian Black/Orange & Crisp White/Blue)<br>• Centralized API client with JWT Bearer injection<br>• Auth state management (`AuthContext`) & Protected Routes<br>• Monitor cards with live 24h uptime badge<br>• Full Monitor CRUD with SSRF & 2-slot cap feedback<br>• Telemetry Diagnostics & Expandable 5xx Log Accordion<br>• **SVG Latency & Telemetry Chart** (P95 metrics, 5xx incident indicators, interactive hover tooltips, and 30-check uptime status strip) |
 | **6. Docker & Redis Infrastructure** | ✅ Complete | Verified (`docker compose up`) | • Multi-container orchestration (`postgres`, `redis`, `backend`, `frontend`)<br>• Dynamic host-level environment variable interpolation<br>• Secret protection with `.env.example` templates and `.dockerignore`<br>• Automated database schema bootstrap (`01-init.sql`)<br>• Healthcheck-governed service dependencies (`service_healthy`) |
-| **7. CI/CD Pipeline** | ✅ Complete | Automated (GitHub Actions) | • GitHub Actions workflow triggered on push/PR to `main`<br>• Ephemeral PostgreSQL 16 and Redis 7 service containers with healthchecks<br>• Automated database schema initialization<br>• Deterministic dependency installs via `npm ci`<br>• Full regression test suite execution (55 Jest tests)<br>• Production frontend SPA bundling check (`npm run build`) |
+| **7. CI/CD Pipeline** | ✅ Complete | Automated (GitHub Actions) | • GitHub Actions workflow triggered on push/PR to `main`<br>• Ephemeral PostgreSQL 16 and Redis 7 service containers with healthchecks<br>• Automated database schema initialization<br>• Deterministic dependency installs via `npm ci`<br>• Full regression test suite execution (61 Jest tests)<br>• Production frontend SPA bundling check (`npm run build`) |
+| **8. Webhook Alerting Engine** | ✅ Complete | 6 Tests Passing | • Discord / Slack / Custom HTTP POST delivery (`fetch` with 5s timeout)<br>• Dual-tier failure policy: 4xx immediate alert vs 5xx 2-consecutive-cycle threshold<br>• State transition alerting (`UP` $\rightarrow$ `DOWN` and `DOWN` $\rightarrow$ `UP`)<br>• Alert storm prevention (0 duplicate alerts on static downtime) |
 
 ---
 
 ## Test Suite & Build Summary
 
-* **Backend Test Suite:** **55 Passed / 55 Total**
+* **Backend Test Suite:** **61 Passed / 61 Total**
   * `tests/auth.test.js` — **8/8 passing**
   * `tests/urls.test.js` — **15/15 passing**
   * `tests/urlValidator.test.js` — **18/18 passing**
   * `tests/worker.test.js` — **5/5 passing**
   * `tests/queue.test.js` — **1/1 passing**
+  * `tests/webhook.test.js` — **6/6 passing**
   * `tests/logs.test.js` — **8/8 passing**
-* **Frontend SPA Build:** **Vite v6 Production Build Successful** (`npm run build` passing in 1.05s)
+* **Frontend SPA Build:** **Vite v6 Production Build Successful** (`npm run build` passing in 1.06s)

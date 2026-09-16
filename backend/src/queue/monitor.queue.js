@@ -26,6 +26,9 @@ async function enqueueUrlChecks() {
             data: {
                 urlId: urlRecord.url_id,
                 originalUrl: urlRecord.original_url,
+                webhookUrl: urlRecord.webhook_url,
+                lastStatus: urlRecord.last_status || 'UNKNOWN',
+                failedChecksCount: urlRecord.failed_checks_count || 0,
             },
             opts: {
                 removeOnComplete: true,

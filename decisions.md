@@ -168,5 +168,20 @@ This document records key decisions made during the requirements, design, and im
   2. **IPv4 vs IPv6 Networking**: Supabase direct database connections (`db.<ref>.supabase.co`) resolve exclusively to IPv6 on free tier, which triggers `ENETUNREACH` in Render's IPv4-only outbound network environment. The Supabase connection pooler provides dual-stack IPv4 compatibility for free.
   3. **3-Tier Architecture Isolation**: Application-level authorization is enforced in Express (`authenticate` middleware + parameterized SQL `WHERE user_id = $1`) and background BullMQ workers query across all users, making database-level RLS policies redundant and avoiding query overhead.
 
+---
+
+## 19. Webhook Incident & Recovery Alerting Engine with State Transition Tracking
+* **Decision**:
+  1. Implemented an optional `webhook_url` configuration per monitor on the `urls` table.
+  2. **Dual-Tier Failure Alerting**:
+     - **4xx Client Errors (Deterministic)**: Alert triggers immediately on the first failed check (404/401 errors represent broken routes that do not resolve on their own).
+     - **5xx Server Errors & Timeouts (Transient)**: Alert triggers only after **2 consecutive failed cycles** (10 minutes of confirmed outage / 6 network attempts) to eliminate false alarms during brief rolling deployments or restarts.
+  3. **State Transition Guard (Alert Storm Prevention)**: Webhook alerts only fire on state transitions (`UP` $\rightarrow$ `DOWN` for INCIDENT, `DOWN` $\rightarrow$ `UP` for RECOVERY). Static ongoing failures (checks 3, 4, 5...) generate zero duplicate notifications.
+  4. **Non-blocking Dispatch & Timeout Isolation**: Webhook payloads are dispatched using `AbortSignal.timeout(5000)` with rich Discord/Slack embeds and standard JSON telemetry, fully isolated inside `try/catch` so slow or dead third-party endpoints never block worker concurrency.
+* **Rationale**:
+  1. **Eliminating Alert Fatigue**: Spamming users every 5 minutes during an outage causes notification fatigue; alerting only on transition provides actionable incident boundaries.
+  2. **Worker Starvation Defense**: A slow or malicious webhook receiver must not hold background worker slots hostage. A strict 5-second timeout and non-blocking delivery guarantees worker stability.
+
+
 
 

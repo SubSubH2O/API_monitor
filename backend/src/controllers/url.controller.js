@@ -3,8 +3,8 @@ const urlService = require('../services/url.service');
 async function createUrl(req, res, next) {
     try {
         const userId = req.user.user_id;
-        const { original_url, check_interval } = req.body;
-        const newUrl = await urlService.createUrl(userId, original_url, check_interval);
+        const { original_url, check_interval, webhook_url } = req.body;
+        const newUrl = await urlService.createUrl(userId, original_url, check_interval, webhook_url);
         return res.status(201).json(newUrl);
     } catch (err) {
         next(err);

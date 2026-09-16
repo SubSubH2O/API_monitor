@@ -9,7 +9,7 @@ async function countUrlsByUserId(userId) {
     return parseInt(result.rows[0].count, 10);
 }
 
-async function createUrl(user_id, original_url, check_interval) {
+async function createUrl(user_id, original_url, check_interval, webhook_url = null) {
 
     const client = await pool.connect();
     try {
@@ -23,7 +23,10 @@ async function createUrl(user_id, original_url, check_interval) {
             throw new AppError('URL limit reached. You can only create up to 2 URLs.', 403);
         }
 
-        const result = await client.query('INSERT INTO urls (user_id, original_url, check_interval) VALUES ($1, $2, $3) RETURNING *', [user_id, original_url, check_interval]);
+        const result = await client.query(
+            'INSERT INTO urls (user_id, original_url, check_interval, webhook_url) VALUES ($1, $2, $3, $4) RETURNING *',
+            [user_id, original_url, check_interval, webhook_url]
+        );
         
         await client.query('COMMIT');
 
@@ -44,6 +47,9 @@ async function getUrlsByUserId(userId) {
             u.original_url,
             u.paused,
             u.check_interval,
+            u.webhook_url,
+            u.last_status,
+            u.failed_checks_count,
             cl.http_status AS last_status_code,
             cl.latency_in_ms AS last_latency_ms,
             cl.checked_at AS last_checked_at,
@@ -71,9 +77,22 @@ async function getUrlsByUserId(userId) {
     return result.rows;
 }
 
+async function getUrlById(urlId) {
+    const sql = 'SELECT * FROM urls WHERE url_id = $1';
+    const result = await db.query(sql, [urlId]);
+    return result.rows[0] || null;
+}
+
 async function getUrlByIdAndUserId(urlId, userId) {
     const sql = 'SELECT * FROM urls WHERE url_id = $1 AND user_id = $2';
     const values = [urlId, userId];
+    const result = await db.query(sql, values);
+    return result.rows[0] || null;
+}
+
+async function updateUrlStatus(urlId, lastStatus, failedChecksCount) {
+    const sql = 'UPDATE urls SET last_status = $1, failed_checks_count = $2 WHERE url_id = $3 RETURNING *';
+    const values = [lastStatus, failedChecksCount, urlId];
     const result = await db.query(sql, values);
     return result.rows[0] || null;
 }
@@ -96,7 +115,9 @@ module.exports = {
     countUrlsByUserId,
     createUrl,
     getUrlsByUserId,
+    getUrlById,
     getUrlByIdAndUserId,
+    updateUrlStatus,
     updateUrlPaused,
     deleteUrl
 };

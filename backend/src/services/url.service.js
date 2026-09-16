@@ -2,12 +2,24 @@ const urlRepo = require('../repositories/url.repository');
 const AppError = require('../utils/AppError');
 const { isValidUrl } = require('../utils/urlValidator');
 
-async function createUrl(user_id, original_url, check_interval) {
+async function createUrl(user_id, original_url, check_interval, webhook_url = null) {
     if (!original_url) {
         throw new AppError('URL is required', 400);
     }
-    const validUrl = await isValidUrl(original_url);
-    const newUrl = await urlRepo.createUrl(user_id, original_url, 300);
+    await isValidUrl(original_url);
+
+    if (webhook_url) {
+        try {
+            const parsed = new URL(webhook_url);
+            if (!['http:', 'https:'].includes(parsed.protocol)) {
+                throw new Error('Invalid protocol');
+            }
+        } catch {
+            throw new AppError('Invalid webhook URL. Must start with http:// or https://', 400);
+        }
+    }
+
+    const newUrl = await urlRepo.createUrl(user_id, original_url, 300, webhook_url || null);
     return newUrl;
 }
 

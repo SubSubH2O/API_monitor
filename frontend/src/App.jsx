@@ -59,14 +59,14 @@ export default function App() {
     }
   };
 
-  const handleAddMonitor = async (url) => {
-    console.log('[Add Monitor] URL requested:', url);
+  const handleAddMonitor = async (url, webhookUrl = null) => {
+    console.log('[Add Monitor] URL requested:', url, webhookUrl);
     setAddError(null);
     setIsAdding(true);
     try {
       const data = await apiClient('/urls', {
         method: 'POST',
-        body: { original_url: url }
+        body: { original_url: url, webhook_url: webhookUrl || null }
       })
       setMonitors((prev) => [...prev, data]);
       return true; // Modal closes

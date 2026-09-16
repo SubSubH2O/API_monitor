@@ -2,6 +2,8 @@ const { Worker } = require('bullmq');
 const redisConfig = require('../config/redis');
 const { monitorQueue, enqueueUrlChecks, closeQueue } = require('../queue/monitor.queue');
 const logRepo = require('../repositories/log.repository');
+const urlRepo = require('../repositories/url.repository');
+const webhookService = require('../services/webhook.service');
 const { isValidUrl } = require('../utils/urlValidator');
 const pinger = require('./pinger');
 
@@ -11,12 +13,33 @@ let cleanerTimerId = null;
 
 /**
  * Core processing logic for an individual URL check job.
- * Validates against SSRF/DNS rebinding, sends HTTP ping, and stores telemetry in Postgres.
+ * Validates against SSRF/DNS rebinding, sends HTTP ping, stores telemetry,
+ * and triggers state-transition webhook notifications (4xx immediate vs 5xx 2-cycle threshold).
  */
-async function processUrlCheck(urlId, originalUrl) {
+async function processUrlCheck(urlId, originalUrl, extra = {}) {
+    let webhookUrl = extra.webhookUrl;
+    let lastStatus = extra.lastStatus;
+    let failedChecksCount = extra.failedChecksCount;
+
+    // Fallback: If caller didn't pass state, read from database
+    if (lastStatus === undefined || failedChecksCount === undefined) {
+        try {
+            const currentRecord = await urlRepo.getUrlById(urlId);
+            if (currentRecord) {
+                webhookUrl = currentRecord.webhook_url;
+                lastStatus = currentRecord.last_status || 'UNKNOWN';
+                failedChecksCount = currentRecord.failed_checks_count || 0;
+            }
+        } catch {
+            lastStatus = 'UNKNOWN';
+            failedChecksCount = 0;
+        }
+    }
+
+    let result;
     try {
         await isValidUrl(originalUrl);
-        const result = await pinger.checkUrlWithRetry(originalUrl);
+        result = await pinger.checkUrlWithRetry(originalUrl);
         await logRepo.createCheckLog(
             urlId,
             result.http_status,
@@ -24,17 +47,57 @@ async function processUrlCheck(urlId, originalUrl) {
             result.is_healthy,
             result.response_message
         );
-        return result;
     } catch (err) {
+        result = {
+            http_status: null,
+            latency_in_ms: 0,
+            is_healthy: false,
+            response_message: (err.message || 'Validation failed').slice(0, 1000),
+        };
         await logRepo.createCheckLog(
             urlId,
             null,
             0,
             false,
-            (err.message || 'Validation failed').slice(0, 1000)
+            result.response_message
         );
-        return { is_healthy: false, error: err.message };
     }
+
+    // Evaluate State Transitions & Webhook Alerts
+    try {
+        if (result.is_healthy) {
+            // Recovery: Alert if previous confirmed state was DOWN
+            if (lastStatus === 'DOWN' && webhookUrl) {
+                await webhookService.sendWebhookAlert(webhookUrl, 'RECOVERY', {
+                    originalUrl,
+                    httpStatus: result.http_status,
+                    responseMessage: result.response_message,
+                });
+            }
+            await urlRepo.updateUrlStatus(urlId, 'UP', 0);
+        } else {
+            const newFailCount = (failedChecksCount || 0) + 1;
+            const is4xx = result.http_status >= 400 && result.http_status < 500;
+            const shouldAlert = is4xx || newFailCount >= 2;
+
+            if (shouldAlert && lastStatus !== 'DOWN') {
+                if (webhookUrl) {
+                    await webhookService.sendWebhookAlert(webhookUrl, 'INCIDENT', {
+                        originalUrl,
+                        httpStatus: result.http_status,
+                        responseMessage: result.response_message,
+                    });
+                }
+                await urlRepo.updateUrlStatus(urlId, 'DOWN', newFailCount);
+            } else {
+                await urlRepo.updateUrlStatus(urlId, lastStatus || 'UNKNOWN', newFailCount);
+            }
+        }
+    } catch (statusErr) {
+        console.error(`[Worker State Error] Failed to update status for URL ID ${urlId}:`, statusErr);
+    }
+
+    return result;
 }
 
 /**
@@ -46,8 +109,8 @@ function createMonitorWorker() {
     monitorWorker = new Worker(
         'monitor-queue',
         async (job) => {
-            const { urlId, originalUrl } = job.data;
-            return await processUrlCheck(urlId, originalUrl);
+            const { urlId, originalUrl, webhookUrl, lastStatus, failedChecksCount } = job.data;
+            return await processUrlCheck(urlId, originalUrl, { webhookUrl, lastStatus, failedChecksCount });
         },
         {
             connection: redisConfig,
@@ -90,7 +153,11 @@ async function runMonitoringCycle() {
     if (!activeUrls || activeUrls.length === 0) return;
 
     for (const record of activeUrls) {
-        await processUrlCheck(record.url_id, record.original_url);
+        await processUrlCheck(record.url_id, record.original_url, {
+            webhookUrl: record.webhook_url,
+            lastStatus: record.last_status,
+            failedChecksCount: record.failed_checks_count,
+        });
     }
 }
 
