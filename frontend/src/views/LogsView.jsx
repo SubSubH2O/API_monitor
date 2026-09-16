@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { LogAccordionRow } from '../components/LogAccordionRow';
+import { TelemetryChart } from '../components/TelemetryChart';
 import { apiClient } from '../api/client';
 import { ArrowLeft, RefreshCw, Globe, AlertCircle, Clock, CheckCircle2, XCircle, ShieldAlert } from 'lucide-react';
 
@@ -114,27 +115,8 @@ export function LogsView({ monitors = [] }) {
 
       </div>
 
-      {/* Telemetry Metrics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="theme-card p-4 flex flex-col">
-          <span className="text-[11px] font-mono text-[var(--text-dim)] uppercase">Total Checks</span>
-          <span className="text-xl font-bold font-mono text-[var(--text-main)] mt-1">{logs.length}</span>
-        </div>
-        <div className="theme-card p-4 flex flex-col">
-          <span className="text-[11px] font-mono text-[var(--text-dim)] uppercase">Healthy Checks</span>
-          <span className="text-xl font-bold font-mono text-emerald-500 mt-1">{successCount}</span>
-        </div>
-        <div className="theme-card p-4 flex flex-col">
-          <span className="text-[11px] font-mono text-[var(--text-dim)] uppercase">Failures / 5xx</span>
-          <span className="text-xl font-bold font-mono text-rose-500 mt-1">{failureCount}</span>
-        </div>
-        <div className="theme-card p-4 flex flex-col">
-          <span className="text-[11px] font-mono text-[var(--text-dim)] uppercase">Avg Latency</span>
-          <span className="text-xl font-bold font-mono text-[var(--accent)] mt-1">
-            {avgLatency !== null ? `${avgLatency} ms` : '—'}
-          </span>
-        </div>
-      </div>
+      {/* Telemetry Chart & Visual Analytics */}
+      <TelemetryChart logs={safeLogs} />
 
       {/* Error Alert */}
       {error && (
