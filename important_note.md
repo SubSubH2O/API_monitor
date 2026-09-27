@@ -416,3 +416,27 @@ ws.onmessage = (event) => {
 * **State Transition Alerting (Preventing Alert Storms)**:
   * Only trigger notifications when health status *transitions* (`UP` $\rightarrow$ `DOWN` = Incident, `DOWN` $\rightarrow$ `UP` = Recovery).
   * Do not fire alerts on repeated static states (e.g. repeated `DOWN` $\rightarrow$ `DOWN`), preventing alert fatigue.
+
+---
+
+## 22. React State (RAM) vs. LocalStorage (Disk) & 401 Session Eviction
+
+### The Memory vs. Disk Mental Model
+* **React State (`useState` / Context)** = **RAM (The Whiteboard in the Room)**:
+  * Fast and reactive. Updating state immediately triggers component re-renders.
+  * Ephemeral: Wiped completely on page reload (F5) or hard navigation (`window.location.href`).
+* **`localStorage`** = **Disk (The Filing Cabinet in the Basement)**:
+  * Persistent across page refreshes and browser restarts.
+  * **Not Reactive**: React does NOT listen to changes in `localStorage`. If you delete a key from storage, running React components won't know unless explicitly told.
+
+### Why Clearing Both Is Mandatory
+* If you only clear `localStorage`: React state still holds `token`, so route guards like `ProtectedRoute` continue thinking the user is logged in.
+* If you only clear React state: On the next page refresh, `AuthContext` reads the stale/dead token right back out of `localStorage` and logs the user back in.
+
+### Handling 401s Outside React: The Interceptor Pattern
+* Plain JavaScript functions (like `apiClient`) cannot invoke React hooks (`useNavigate`, `useAuth`).
+* When an authenticated request (`token` present) returns `401 Unauthorized`:
+  1. Purge persistent storage (`localStorage.removeItem('token')`, `localStorage.removeItem('user')`).
+  2. Perform a hard browser navigation (`window.location.href = '/login'`).
+  3. **Benefit**: Instantly tears down all existing React state, cancels running timers (such as telemetry polling intervals), and boots the SPA fresh on the login screen without dangling side effects.
+* By checking if a `token` was included in the request, we avoid intercepting legitimate 401s on the unauthenticated login form (e.g. "Invalid credentials").

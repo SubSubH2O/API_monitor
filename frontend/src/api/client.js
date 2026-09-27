@@ -18,7 +18,12 @@ export async function apiClient(endpoint, options = {}) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new Error(data.message || data.error ||  `HTTP error ${response.status}`);
+        if (response.status === 401 && token) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = '/login';
+        }
+        throw new Error(data.message || data.error || `HTTP error ${response.status}`);
     }
     return data;
 

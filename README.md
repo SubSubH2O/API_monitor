@@ -1,6 +1,6 @@
 # Pulse — Distributed API Uptime & Telemetry Monitor
 
-[![CI](https://github.com/SubSubH2O/API_monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/SubSubH2O/API_monitor/actions)
+
 ![Node.js](https://img.shields.io/badge/Node.js-v20-339933?logo=node.js)
 ![Express](https://img.shields.io/badge/Express-v4.21-000000?logo=express)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-v16-4169E1?logo=postgresql)

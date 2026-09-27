@@ -178,9 +178,18 @@ This document records key decisions made during the requirements, design, and im
      - **5xx Server Errors & Timeouts (Transient)**: Alert triggers only after **2 consecutive failed cycles** (10 minutes of confirmed outage / 6 network attempts) to eliminate false alarms during brief rolling deployments or restarts.
   3. **State Transition Guard (Alert Storm Prevention)**: Webhook alerts only fire on state transitions (`UP` $\rightarrow$ `DOWN` for INCIDENT, `DOWN` $\rightarrow$ `UP` for RECOVERY). Static ongoing failures (checks 3, 4, 5...) generate zero duplicate notifications.
   4. **Non-blocking Dispatch & Timeout Isolation**: Webhook payloads are dispatched using `AbortSignal.timeout(5000)` with rich Discord/Slack embeds and standard JSON telemetry, fully isolated inside `try/catch` so slow or dead third-party endpoints never block worker concurrency.
+---
+
+## 20. Centralized 401 Session Invalidation & Redirect Strategy
+* **Decision**:
+  1. Handled 401 Unauthorized responses centrally in `apiClient` ([client.js](file:///Users/sjw/Documents/API_monitor/frontend/src/api/client.js)).
+  2. Guarded 401 redirection with token presence check (`response.status === 401 && token`):
+     - If a request carrying a JWT receives a `401`, both `token` and `user` keys are purged from `localStorage`, and the application triggers a hard browser navigation to `/login` via `window.location.href = '/login'`.
+     - Unauthenticated requests (e.g. `POST /auth/login` with bad credentials) do not have a token attached, so the 401 error is allowed to throw normally and display inline error feedback on the login screen.
 * **Rationale**:
-  1. **Eliminating Alert Fatigue**: Spamming users every 5 minutes during an outage causes notification fatigue; alerting only on transition provides actionable incident boundaries.
-  2. **Worker Starvation Defense**: A slow or malicious webhook receiver must not hold background worker slots hostage. A strict 5-second timeout and non-blocking delivery guarantees worker stability.
+  1. **Clean Slate State Flush**: In-memory React state (e.g. running 15s telemetry polling intervals, partial forms, stale monitor logs) is completely flushed by a hard window navigation, avoiding lingering state bugs or memory leaks when a session terminates abruptly.
+  2. **Centralization vs. Component Duplication**: Eliminates repetitive 401 checks and redirects across individual views and components.
+  3. **Machine Contract vs. Fragile String Matching**: Avoids matching volatile error strings (e.g., `"Invalid or expired token"`), relying strictly on the HTTP 401 status code and request authentication context.
 
 
 
