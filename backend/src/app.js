@@ -11,17 +11,30 @@ const app = express();
 
 app.use(helmet());
 
-// Restrict CORS origins (allow development localhosts and configured client domain)
-const allowedOrigins = process.env.CLIENT_URL 
+// Restrict CORS origins (allow development localhosts, Render domains, and configured client URL)
+const defaultOrigins = [
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:5173',
+    'https://api-monitor-1-obev.onrender.com',
+];
+
+const envOrigins = process.env.CLIENT_URL 
     ? process.env.CLIENT_URL.split(',').map(o => o.trim())
-    : ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173'];
+    : [];
+
+const allowedOrigins = [...defaultOrigins, ...envOrigins];
 
 app.use(cors({
     origin: (origin, callback) => {
         if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'test') {
             return callback(null, true);
         }
-        return callback(new Error('Blocked by CORS policy'));
+        // Allow Render production and preview deployments
+        if (/^https:\/\/.*\.onrender\.com$/.test(origin)) {
+            return callback(null, true);
+        }
+        return callback(null, false);
     },
     credentials: true,
 }));
