@@ -104,6 +104,19 @@ describe('URL Management API (/api/urls)', () => {
       expect(res.body).toHaveProperty('error');
     });
 
+    it('should reject SSRF attempt in webhook_url pointing to private IP (400)', async () => {
+      const res = await request(app)
+        .post('/api/urls')
+        .set('Authorization', `Bearer ${tokenB}`)
+        .send({
+          original_url: 'https://example.com/valid',
+          webhook_url: 'http://127.0.0.1:8080/hook',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toHaveProperty('error');
+    });
+
     it('should reject creation without original_url (400)', async () => {
       const res = await request(app)
         .post('/api/urls')
@@ -222,6 +235,15 @@ describe('URL Management API (/api/urls)', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.original_url).toBe('https://example.com/api-replacement');
+    });
+
+    it('should reject non-integer URL ID on DELETE (400)', async () => {
+      const res = await request(app)
+        .delete('/api/urls/invalid-id')
+        .set('Authorization', `Bearer ${tokenA}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid URL ID');
     });
   });
 });

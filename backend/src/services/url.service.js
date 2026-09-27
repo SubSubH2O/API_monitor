@@ -9,14 +9,7 @@ async function createUrl(user_id, original_url, check_interval, webhook_url = nu
     await isValidUrl(original_url);
 
     if (webhook_url) {
-        try {
-            const parsed = new URL(webhook_url);
-            if (!['http:', 'https:'].includes(parsed.protocol)) {
-                throw new Error('Invalid protocol');
-            }
-        } catch {
-            throw new AppError('Invalid webhook URL. Must start with http:// or https://', 400);
-        }
+        await isValidUrl(webhook_url);
     }
 
     const newUrl = await urlRepo.createUrl(user_id, original_url, 300, webhook_url || null);
@@ -29,10 +22,14 @@ async function getUserUrls(userId) {
 }
 
 async function toggleUrlPause(urlId, userId, paused) {
+    const parsedId = parseInt(urlId, 10);
+    if (isNaN(parsedId) || parsedId <= 0) {
+        throw new AppError('Invalid URL ID', 400);
+    }
     if (typeof paused !== 'boolean') {
         throw new AppError('Paused must be a boolean value', 400);
     }
-    const updatedUrl = await urlRepo.updateUrlPaused(urlId, userId, paused);
+    const updatedUrl = await urlRepo.updateUrlPaused(parsedId, userId, paused);
     if (!updatedUrl) {
         throw new AppError('URL not found or you do not have permission to update it', 404);
     }
@@ -40,7 +37,11 @@ async function toggleUrlPause(urlId, userId, paused) {
 }
 
 async function deleteUrl(urlId, userId) {
-    const deletedUrl = await urlRepo.deleteUrl(urlId, userId);
+    const parsedId = parseInt(urlId, 10);
+    if (isNaN(parsedId) || parsedId <= 0) {
+        throw new AppError('Invalid URL ID', 400);
+    }
+    const deletedUrl = await urlRepo.deleteUrl(parsedId, userId);
     if (!deletedUrl) {
         throw new AppError('URL not found or you do not have permission to delete it', 404);
     }

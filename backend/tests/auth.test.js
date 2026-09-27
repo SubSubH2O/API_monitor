@@ -56,6 +56,32 @@ describe('Authentication API (/api/auth)', () => {
     expect(res.body.error).toContain('8 characters');
   });
 
+  it('should reject registration with password > 72 chars (400)', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({
+        username: 'longpass',
+        email: 'longpass@example.com',
+        password: 'a'.repeat(73),
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('72 characters');
+  });
+
+  it('should reject registration with invalid email format (400)', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({
+        username: 'bademail',
+        email: 'not-an-email',
+        password: 'validpassword123',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('Invalid email format');
+  });
+
   // Test 4: Login Happy Path (200 + JWT)
   it('should log in successfully and return a JWT token (200)', async () => {
     const res = await request(app)

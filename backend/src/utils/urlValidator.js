@@ -33,6 +33,7 @@ async function isValidUrl(url) {
         }
     } catch (err) {
         if (err.statusCode) throw err;
+        throw new AppError('Unable to resolve host or domain does not exist', 400);
     }
 }
 

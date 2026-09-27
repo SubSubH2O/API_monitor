@@ -90,8 +90,11 @@ describe('URL Validator Unit Tests (SSRF & Syntax Protection)', () => {
       });
     });
 
-    it('should accept syntactically valid URL even if domain is currently unreachable / offline', async () => {
-      await expect(isValidUrl('https://offline-fake-domain-xyz987654321.org')).resolves.not.toThrow();
+    it('should reject unresolvable or non-existent domains (400)', async () => {
+      await expect(isValidUrl('https://offline-fake-domain-xyz987654321.org')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('Unable to resolve host or domain does not exist'),
+      });
     });
   });
 });

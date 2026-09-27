@@ -3,8 +3,17 @@
  * (Discord, Slack, or custom HTTP servers) with strict timeout and error safety.
  */
 
+const { isValidUrl } = require('../utils/urlValidator');
+
 async function sendWebhookAlert(webhookUrl, eventType, data = {}) {
     if (!webhookUrl || typeof webhookUrl !== 'string') {
+        return false;
+    }
+
+    try {
+        await isValidUrl(webhookUrl);
+    } catch (valErr) {
+        console.warn(`[Webhook Blocked] Refusing to send webhook to invalid/private URL: ${webhookUrl} (${valErr.message})`);
         return false;
     }
 
@@ -37,6 +46,9 @@ async function sendWebhookAlert(webhookUrl, eventType, data = {}) {
         http_status: data.httpStatus || null,
         error_message: data.responseMessage || null,
         timestamp: new Date().toISOString(),
+        allowed_mentions: {
+            parse: [], // Disallow @everyone, @here, and role mention ping abuse on Discord
+        },
     };
 
     try {
@@ -47,6 +59,7 @@ async function sendWebhookAlert(webhookUrl, eventType, data = {}) {
                 'User-Agent': 'Mini-API-Monitor-Webhook/1.0',
             },
             body: JSON.stringify(payload),
+            redirect: 'error',
             signal: AbortSignal.timeout(5000), // 5s timeout prevents worker starvation
         });
 

@@ -82,6 +82,15 @@ describe('Check Logs API (/api/urls/:id/logs)', () => {
       expect(firstLog).toHaveProperty('checked_at');
     });
 
+    it('should respect custom limit query parameter (200)', async () => {
+      const res = await request(app)
+        .get(`/api/urls/${urlAId}/logs?limit=1`)
+        .set('Authorization', `Bearer ${tokenA}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.logs.length).toBe(1);
+    });
+
     it('should reject unauthenticated request (401)', async () => {
       const res = await request(app).get(`/api/urls/${urlAId}/logs`);
 
@@ -143,6 +152,24 @@ describe('Check Logs API (/api/urls/:id/logs)', () => {
         .set('Authorization', `Bearer ${tokenA}`);
 
       expect(res.status).toBe(404);
+    });
+
+    it('should return 400 for invalid non-integer URL ID', async () => {
+      const res = await request(app)
+        .get('/api/urls/not-an-id/logs')
+        .set('Authorization', `Bearer ${tokenA}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid URL ID');
+    });
+
+    it('should return 400 for malformed check UUID', async () => {
+      const res = await request(app)
+        .get(`/api/urls/${urlAId}/logs/invalid-uuid-123`)
+        .set('Authorization', `Bearer ${tokenA}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid Check Log UUID format');
     });
   });
 });

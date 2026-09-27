@@ -13,9 +13,10 @@ async function createCheckLog(url_id, http_status,latency_in_ms, is_healthy, res
     return result.rows[0];
 }
 
-async function getLogsByUrlAndUser(urlId, userId) {
-    const sql = 'SELECT * FROM check_logs cl JOIN urls u ON cl.url_id = u.url_id WHERE cl.url_id = $1 AND u.user_id = $2 ORDER BY cl.checked_at DESC';
-    const values = [urlId, userId];
+async function getLogsByUrlAndUser(urlId, userId, limit = 50) {
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+    const sql = 'SELECT * FROM check_logs cl JOIN urls u ON cl.url_id = u.url_id WHERE cl.url_id = $1 AND u.user_id = $2 ORDER BY cl.checked_at DESC LIMIT $3';
+    const values = [urlId, userId, safeLimit];
     const result = await db.query(sql, values);
     return result.rows;
 }

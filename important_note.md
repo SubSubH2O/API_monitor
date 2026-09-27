@@ -440,3 +440,80 @@ ws.onmessage = (event) => {
   2. Perform a hard browser navigation (`window.location.href = '/login'`).
   3. **Benefit**: Instantly tears down all existing React state, cancels running timers (such as telemetry polling intervals), and boots the SPA fresh on the login screen without dangling side effects.
 * By checking if a `token` was included in the request, we avoid intercepting legitimate 401s on the unauthenticated login form (e.g. "Invalid credentials").
+
+---
+
+## 23. Server-Side Request Forgery (SSRF), DNS Rebinding, & Safe HTTP Redirection
+
+### What is Server-Side Request Forgery (SSRF)?
+* **The Vulnerability**: An attacker provides a URL (e.g., as an endpoint to monitor or as a webhook) that tricks the backend server into making HTTP requests to internal, non-routable, or cloud-metadata endpoints.
+* **Dangerous Targets**:
+  * Cloud Metadata (`169.254.169.254`): Exposes AWS/GCP IAM credentials, instance tokens, and cloud identity.
+  * Local Infrastructure (`127.0.0.1:5432`, `127.0.0.1:6379`): Allows unauthenticated query execution on Postgres, Redis, or internal microservices.
+
+### Why Registration-Time Validation Is Not Enough (DNS Rebinding / TOCTOU)
+* **Time-of-Check to Time-of-Use (TOCTOU)**:
+  1. At registration, `validator.com` points to `93.184.216.34` (passes public IP check).
+  2. The attacker modifies DNS TTL to `0s` and updates the A-record to `127.0.0.1`.
+  3. When the worker pings or sends an alert minutes later, it resolves to localhost and reaches the internal network.
+* **The Fix**: Validate IP safety **both** at registration (fail-fast UX) and **right before every outbound fetch** (runtime defense).
+
+### The Danger of Automatic Redirect Following (`redirect: 'follow'`)
+* By default, `fetch(url)` follows HTTP `301/302` redirects up to 20 times.
+* If `https://public-site.com` redirects to `http://169.254.169.254/latest/meta-data/`, the HTTP client blindly pivots into the cloud metadata endpoint.
+* **The Solution (The Safe Redirect Follower)**:
+  1. Set `redirect: 'manual'` in `fetch`.
+  2. If status is `301`, `302`, `303`, `307`, or `308`, inspect the `Location` header.
+  3. Resolve relative paths: `new URL(location, currentUrl).href`.
+  4. **Run `isValidUrl()` on every intermediate hop** before dispatching the next request.
+  5. Impose a strict redirect hop limit (e.g. 3 hops) to prevent redirect loops.
+* **For Webhooks**: Set `redirect: 'error'` — alert receivers (Slack, Discord) never need to redirect to internal services.
+
+---
+
+## 24. Unbounded Queries, Error Masking, & Bcrypt CPU Bounds
+
+### Unbounded Database Queries & Out-of-Memory (OOM) Crashes
+* **The Antipattern**: Writing `SELECT * FROM logs WHERE url_id = $1 ORDER BY checked_at DESC` without a `LIMIT`.
+* **Why it kills production systems**:
+  - Tables that grow continuously (logs, metrics, chat messages, audit trails) will eventually store tens of thousands of rows.
+  - Querying all rows forces the database into a large sequential scan, moves megabytes across the wire, and forces Node.js to deserialize and serialize huge arrays.
+  - Just 2 or 3 concurrent requests fetching unbounded data can exhaust Node's heap memory and trigger a crash.
+* **The Rule**: **Every** endpoint that queries time-series or unbounded tables must enforce a maximum limit:
+  `LIMIT Math.min(Math.max(limit, 1), 100)`
+
+### Error Masking (OWASP Information Disclosure)
+* **Operational Errors (`4xx`)**: Errors caused by user input (bad password, missing field). Safe to return explicit explanations to the client.
+* **System Errors (`500`)**: Errors caused by backend crashes (SQL syntax, Postgres constraints, Redis disconnects).
+  - **Rule**: Never return `err.message` on a 500 error to the client. An attacker can use database error strings to discover table schemas and column names.
+  - **Pattern**:
+    ```javascript
+    if (err.statusCode && err.statusCode < 500) {
+        return res.status(err.statusCode).json({ error: err.message });
+    }
+    console.error('[Internal Error]', err); // Log internally for developers
+    return res.status(500).json({ error: 'Internal Server Error' }); // Safe generic message for clients
+    ```
+
+### Bcrypt 72-Byte Truncation & CPU Denial-of-Service
+* Bcrypt is deliberately computationally expensive (CPU-bound) using multiple rounds of Blowfish hashing.
+* **The 72-Byte Boundary**: The Blowfish key schedule strictly limits input keys to **72 bytes**. Any bytes beyond 72 are silently discarded.
+* **The Rule**: Always cap passwords at registration and login to a maximum of 72 characters.
+
+---
+
+## 25. Route Parameter Validation & Defense-in-Depth Hardening
+
+### SQL Type Integrity vs. Route Parameter Validation
+* **The Problem**: A route like `GET /api/urls/:id/logs` expects an integer ID. If a user or scanner sends `GET /api/urls/abc/logs`, passing `'abc'` to PostgreSQL causes:
+  `ERROR: invalid input syntax for type integer: "abc"`
+* **Why Parameter Validation Matters**:
+  - Without pre-validation, the database transaction aborts and Express catches an unhandled error, returning a `500 Internal Server Error`.
+  - To a monitoring system or security scanner, a 500 error looks like a server bug or crash, when in reality it was simply malformed client input (`400 Bad Request`).
+  - **Best Practice**: Validate parameter types (integers, UUIDs) in the application controller/service layer *before* constructing the SQL query.
+
+### Connection Pool Starvation & Route-Level Rate Limiting
+* Express apps typically share a small PostgreSQL connection pool (e.g. `max: 10` connections).
+* If an authenticated user or automated bot hammers data-heavy read endpoints (e.g. `/api/urls/:id/logs`) with concurrent requests, all 10 connections become saturated waiting on queries.
+* This starves other users and halts background workers needing database connections.
+* **The Fix**: Apply a secondary, general rate limiter (`apiLimiter`: e.g. 200 req/15 min) across all business routes, in addition to the strict brute-force limiter (`authLimiter`: 20 req/15 min) on login/registration.

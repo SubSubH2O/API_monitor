@@ -4,8 +4,9 @@ async function getUrlLogs(req, res, next) {
     try {
         const urlId = req.params.id;
         const userId = req.user.user_id;
+        const limit = req.query.limit || 50;
     
-        const logs = await logService.getUrlLogs(urlId, userId);
+        const logs = await logService.getUrlLogs(urlId, userId, limit);
 
         return res.status(200).json(logs);
     } catch (err) {

@@ -10,12 +10,16 @@ describe('Background Worker & Pinger Engine', () => {
   let mockServerUrl;
   let serverHitCount = 0;
   let serverStatusCode = 200;
+  let customHandler = null;
 
   // Spin up a local mock HTTP server for deterministic network testing
   beforeAll(async () => {
     await new Promise((resolve) => {
       mockServer = http.createServer((req, res) => {
         serverHitCount++;
+        if (customHandler) {
+          return customHandler(req, res);
+        }
         res.writeHead(serverStatusCode, { 'Content-Type': 'text/plain' });
         if (serverStatusCode >= 400) {
           res.end(`Error occurred: status ${serverStatusCode}`);
@@ -40,6 +44,7 @@ describe('Background Worker & Pinger Engine', () => {
   beforeEach(() => {
     serverHitCount = 0;
     serverStatusCode = 200;
+    customHandler = null;
   });
 
   // 1. PINGER UNIT TESTS
@@ -72,6 +77,30 @@ describe('Background Worker & Pinger Engine', () => {
       expect(result.is_healthy).toBe(false);
       expect(serverHitCount).toBe(3); // 1 initial + 2 retries!
     }, 15000); // Allow time for the 2s retry delays
+
+    it('pingOnce should block redirect pointing to a private IP address (SSRF shield)', async () => {
+      customHandler = (req, res) => {
+        res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
+        res.end();
+      };
+
+      const result = await pingOnce(mockServerUrl);
+
+      expect(result.is_healthy).toBe(false);
+      expect(result.response_message).toContain('private IP address');
+    });
+
+    it('pingOnce should block redirect pointing to unresolvable domain', async () => {
+      customHandler = (req, res) => {
+        res.writeHead(301, { Location: 'https://fake-unresolvable-domain-xyz987654321.org/' });
+        res.end();
+      };
+
+      const result = await pingOnce(mockServerUrl);
+
+      expect(result.is_healthy).toBe(false);
+      expect(result.response_message).toContain('Unable to resolve host');
+    });
   });
 
   // 2. WORKER INTEGRATION TESTS

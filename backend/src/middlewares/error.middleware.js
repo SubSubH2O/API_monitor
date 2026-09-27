@@ -1,7 +1,11 @@
 function errorHandler(err, req, res, next) {
-    const statusCode = err.statusCode || 500;
-    const message = err.message || 'Internal Server Error';
-    res.status(statusCode).json({ error: message });
+    if (err.statusCode && err.statusCode < 500) {
+        return res.status(err.statusCode).json({ error: err.message });
+    }
+
+    // Log the full unexpected error for server-side debugging, but mask from clients
+    console.error('[Internal Error]', err);
+    return res.status(500).json({ error: 'Internal Server Error' });
 }
 
 module.exports = errorHandler;

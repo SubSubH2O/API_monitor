@@ -191,6 +191,58 @@ This document records key decisions made during the requirements, design, and im
   2. **Centralization vs. Component Duplication**: Eliminates repetitive 401 checks and redirects across individual views and components.
   3. **Machine Contract vs. Fragile String Matching**: Avoids matching volatile error strings (e.g., `"Invalid or expired token"`), relying strictly on the HTTP 401 status code and request authentication context.
 
+---
 
+## 21. Defense-in-Depth SSRF Protection with Safe Redirect Following & Webhook Validation
+* **Decision**:
+  1. **Strict DNS Host Resolution at Registration**:
+     - `isValidUrl()` strictly catches `dns.lookup` failures (e.g., `ENOTFOUND`, invalid domain) and throws a 400 `AppError('Unable to resolve host or domain does not exist', 400)` instead of silently swallowing the error.
+     - Enforces private IP rejection (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`) at registration time for both `original_url` and `webhook_url`.
+  2. **Safe Multi-Hop Redirect Follower in Pinger Engine (`pinger.js`)**:
+     - Converted `pingOnce` from default `{ redirect: 'follow' }` to manual redirect inspection (`{ redirect: 'manual' }`).
+     - Detects `301`, `302`, `303`, `307`, and `308` status codes, limits redirects to a maximum of 3 hops to prevent denial-of-service loops.
+     - Resolves relative location paths against the current URL (`new URL(location, currentUrl).href`) and **re-runs `isValidUrl` on every redirect hop** before issuing the subsequent request.
+  3. **Webhook Dispatch SSRF & Redirect Hardening**:
+     - Pre-validates `webhookUrl` with `isValidUrl` immediately prior to dispatching notifications in `webhook.service.js` to guard against DNS rebinding (TOCTOU).
+     - Configured webhook delivery with `{ redirect: 'error' }` to unconditionally abort if an external webhook server attempts an internal network redirection.
+* **Rationale**:
+  1. **Closing the TOCTOU / Rebinding Gap**: Validating at registration time only guarantees the domain was public at that moment. Validating before each ping/dispatch stops attackers who alter DNS A-records to loopback addresses after registration.
+  2. **Eliminating Blind Redirect SSRF**: Standard `fetch` blindly follows redirects into internal services (such as AWS metadata `169.254.169.254` or local Postgres/Redis ports). Validating destination IPs between redirect hops allows legitimate user redirects (e.g. `http` $\rightarrow$ `https`) while blocking internal network pivoting.
 
+---
 
+## 22. Unbounded Query Mitigation, Error Masking, Bcrypt Hardening, & Webhook Sanitization
+* **Decision**:
+  1. **Telemetry Logs Query Bounding (`log.repository.js`)**:
+     - Capped `getLogsByUrlAndUser` with a default `LIMIT 50` and bounded client `?limit=` query parameter to `Math.min(Math.max(limit, 1), 100)`.
+     - Completely prevents unconstrained table scans and high-payload JSON memory serialization.
+  2. **500 Server Error Masking (`error.middleware.js`)**:
+     - Operational `AppError` instances (< 500) return their defined client-safe messages.
+     - Unexpected exceptions (database schema errors, query failures, unhandled crashes) log the full error stack to server stdout (`console.error`) and strictly return `{ error: 'Internal Server Error' }` (500) to API clients.
+  3. **Bcrypt DoS Protection & Auth Input Sanitization (`auth.service.js`)**:
+     - Added strict email format validation using regex and 255 character limit.
+     - Enforced password length upper bound of **72 characters** to prevent Bcrypt CPU exhaustion and respect Bcrypt's native 72-byte truncation boundary.
+  4. **Discord Webhook Mention Suppression (`webhook.service.js`)**:
+     - Embedded `allowed_mentions: { parse: [] }` in the outbound webhook JSON payload to neutralize mention injection (`@everyone`, `@here`, role mentions).
+* **Rationale**:
+  1. **Preventing DoS & Out-Of-Memory Crashes**: A table with thousands of check logs can easily trigger Node heap exhaustion if queried without limits.
+  2. **Preventing Information Disclosure (OWASP)**: Never leak raw database error messages, table names, or internal stack traces to end users.
+  3. **Defending the Event Loop**: Bcrypt is intentionally CPU-heavy; unbounded input lengths can starve other concurrent requests.
+
+---
+
+## 23. Route Parameter Validation, API Rate Limiting, & CORS/Body Constraints
+* **Decision**:
+  1. **Fail-Fast Parameter Validation (`url.service.js` & `log.service.js`)**:
+     - Pre-validates `:id` parameters as positive integers (`parseInt(id, 10) > 0`) before touching SQL.
+     - Validates check log `:uuid` against standard canonical UUID format regex (`/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i`).
+     - Returns explicit 400 Bad Request errors (`Invalid URL ID`, `Invalid Check Log UUID format`) instead of letting Postgres fail with internal type cast syntax errors.
+  2. **General API Rate Limiting (`rateLimit.middleware.js` & `app.js`)**:
+     - Exported and mounted `apiLimiter` (200 requests / 15 minutes per IP) across all `/api/urls` and `/api/urls/:id/logs` endpoints.
+     - Protects PostgreSQL pool connections and worker queues from authenticated client spam or scraping.
+  3. **CORS Origin Whitelisting & Body Size Bounding (`app.js`)**:
+     - Replaced wildcard CORS with dynamic `allowedOrigins` checking against `CLIENT_URL` (with localhost fallbacks for development and test bypass).
+     - Configured `express.json({ limit: '10kb' })` to reject oversized HTTP bodies.
+* **Rationale**:
+  1. **Database Syntax Error Avoidance**: Database drivers should never receive malformed types. Rejecting malformed IDs at the service layer avoids transaction rollbacks and false-positive 500 error spikes in monitoring.
+  2. **Connection Pool Starvation Prevention**: A single client script polling logs continuously could monopolize all 10 pooled connections, breaking worker job execution.
