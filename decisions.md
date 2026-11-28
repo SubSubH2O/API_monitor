@@ -288,5 +288,21 @@ This document records key decisions made during the requirements, design, and im
   1. **Independent Lifecycle**: Postgres entrypoint scripts in `/docker-entrypoint-initdb.d/` only run once when the volume is completely brand new/uninitialized. Re-deploying, switching database providers (e.g. cloud managed Postgres like RDS/Supabase/Neon), or connecting to an existing volume previously bypassed initial schema setup.
   2. **Zero-Configuration Onboarding**: The application code is self-sufficient and provisions its own schema regardless of how PostgreSQL is provisioned or hosted.
 
+---
+
+## 27. Reverse Proxy Trust & Containerized Database SSL Detection
+* **Decision**:
+  1. **Reverse Proxy Header Trust (`app.set('trust proxy', 1)`)**:
+     - Configured Express to trust the immediate reverse proxy hop (`1`) in `backend/src/app.js`.
+     - Allows `express-rate-limit` and logging middlewares to inspect the real client IP forwarded in `X-Forwarded-For` without triggering `ValidationError: The 'X-Forwarded-For' header is set but the Express 'trust proxy' setting is false`.
+  2. **Internal Docker Database SSL Bypass**:
+     - Updated database SSL detection logic in `backend/src/config/db.js`.
+     - Explicitly classifies internal Docker hosts (`@postgres:`), `localhost`, and `127.0.0.1` as non-SSL internal targets by default.
+     - Enforces SSL connection encryption only when explicitly requested (`DB_SSL === 'true'`, `sslmode=require`) or when connecting to external cloud database hosts (`!isInternalHost && databaseUrl.length > 0`).
+* **Rationale**:
+  1. **Accurate Rate Limiting & Nginx Compatibility**: Behind an Nginx reverse proxy, Express by default inspects the socket IP (which is Nginx's `127.0.0.1` or Docker bridge gateway IP), causing all clients to share a single rate-limit bucket and throwing security errors with `express-rate-limit`. Trusting the first proxy hop delegates client IP resolution to Nginx.
+  2. **Eliminating SSL Handshake Failures in Docker**: Standard containerized PostgreSQL instances deployed via Docker Compose do not have TLS certificates provisioned by default. The previous heuristic assumed any non-localhost host was a cloud database requiring SSL, which broke container startup (`Error: The server does not support SSL connections`).
+
+
 
 

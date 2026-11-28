@@ -2,13 +2,17 @@ require('dotenv').config();
 
 const {Pool} = require('pg');
 
-const isCloudDatabase = process.env.DATABASE_URL && 
-                        !process.env.DATABASE_URL.includes('localhost') && 
-                        !process.env.DATABASE_URL.includes('127.0.0.1');
+const databaseUrl = process.env.DATABASE_URL || '';
+const isInternalHost = databaseUrl.includes('@postgres:') || 
+                       databaseUrl.includes('localhost') || 
+                       databaseUrl.includes('127.0.0.1');
+const requiresSsl = process.env.DB_SSL === 'true' || 
+                    databaseUrl.includes('sslmode=require') || 
+                    (!isInternalHost && databaseUrl.length > 0);
 
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: isCloudDatabase ? { rejectUnauthorized: false } : false,
+    connectionString: databaseUrl,
+    ssl: requiresSsl ? { rejectUnauthorized: false } : false,
 });
 
 pool.on('error', (err) => {

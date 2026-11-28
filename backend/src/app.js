@@ -9,6 +9,8 @@ const helmet = require('helmet');
 
 const app = express();
 
+app.set('trust proxy', 1);
+
 app.use(helmet());
 
 // Restrict CORS origins (allow development localhosts, Render domains, and configured client URL)
