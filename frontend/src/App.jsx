@@ -11,7 +11,7 @@ import { apiClient } from './api/client';
 export default function App() {
   const navigate = useNavigate();
 
-  const { user, token, login, register, logout } = useAuth();
+  const { user, token, login, register, logout, loginDemo } = useAuth();
   const [authError, setAuthError] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [monitors, setMonitors] = useState([]);
@@ -58,6 +58,20 @@ export default function App() {
       setIsAuthLoading(false);
     }
   };
+
+  const handleDemoSubmit = async () => {
+    setAuthError(null);
+    setIsAuthLoading(true);
+    try {
+      await loginDemo();
+      navigate('/');
+    } catch (err) {
+      setAuthError(err.message);
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
 
   const handleAddMonitor = async (url, webhookUrl = null) => {
     console.log('[Add Monitor] URL requested:', url, webhookUrl);
@@ -175,6 +189,7 @@ export default function App() {
                 <AuthView
                   initialMode="login"
                   onAuthSubmit={handleAuthSubmit}
+                  onDemoSubmit={handleDemoSubmit}
                   isLoading={isAuthLoading}
                   error={authError}
                 />
@@ -190,12 +205,14 @@ export default function App() {
                 <AuthView
                   initialMode="register"
                   onAuthSubmit={handleAuthSubmit}
+                  onDemoSubmit={handleDemoSubmit}
                   isLoading={isAuthLoading}
                   error={authError}
                 />
               )
             }
           />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

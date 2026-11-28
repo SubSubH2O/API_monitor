@@ -517,3 +517,49 @@ ws.onmessage = (event) => {
 * If an authenticated user or automated bot hammers data-heavy read endpoints (e.g. `/api/urls/:id/logs`) with concurrent requests, all 10 connections become saturated waiting on queries.
 * This starves other users and halts background workers needing database connections.
 * **The Fix**: Apply a secondary, general rate limiter (`apiLimiter`: e.g. 200 req/15 min) across all business routes, in addition to the strict brute-force limiter (`authLimiter`: 20 req/15 min) on login/registration.
+
+---
+
+## 26. Ephemeral Demo Sandboxes & Cascading Garbage Collection
+
+### The Multi-Tenant Demo Problem: Shared vs. Ephemeral
+* **Shared Demo Accounts**:
+  - Simple to implement (seed one user `demo@example.com`).
+  - **The Flaw**: Highly vulnerable to concurrency race conditions. If Recruiter A deletes all monitors or exhausts the 2-monitor quota, Recruiter B logs in 30 seconds later and experiences a broken or empty application.
+* **Ephemeral Guest Sandboxes**:
+  - Each demo login dynamically provisions an isolated user workspace with pre-seeded data.
+  - Guarantees an pristine, reproducible first-impression experience for every evaluator without cross-talk or race conditions.
+
+### Cascading Deletes (`ON DELETE CASCADE`) as Automated Cleanup
+* Creating temporary users introduces the risk of unbounded database growth (table bloat) from abandoned demo accounts.
+* When relational tables define `ON DELETE CASCADE` (`URLS` $\rightarrow$ `USERS`, `CHECK_LOGS` $\rightarrow$ `URLS`), cleaning up an entire user's subsystem reduces to a single query:
+  ```sql
+  DELETE FROM users 
+  WHERE email LIKE 'guest_%@demo.local' 
+    AND created_at < NOW() - INTERVAL '24 hours';
+  ```
+* PostgreSQL's foreign key engine automatically walks the dependency graph and deletes related monitors and check logs atomically, eliminating orphaned records and avoiding complex multi-table cleanup scripts.
+
+---
+
+## 27. Production VPS Deployment: Docker Firewall Bypasses & Network Hardening
+
+### The Docker UFW / iptables Trap
+* On Linux servers, administrators commonly rely on `ufw` (Uncomplicated Firewall) to block incoming traffic on unapproved ports.
+* **The Gotcha**: When a Docker container publishes a port using `ports: ["3000:3000"]`, Docker injects `PREROUTING` NAT rules directly into the Linux kernel `iptables`.
+* Because `PREROUTING` is evaluated **before** standard UFW filter chains, Docker exposes the container to the entire internet (`0.0.0.0`), **silently bypassing all UFW firewall rules**.
+* **The Defense**: Always explicitly bind internal services to the loopback interface:
+  ```yaml
+  ports:
+    - "127.0.0.1:4000:3000"
+  ```
+  This instructs the kernel to drop any incoming packets that did not originate from `localhost`, ensuring that all public requests must pass through Nginx where rate limiting, logging, and TLS termination occur.
+
+### Internal Docker Bridge Networks vs. Port Publishing
+* Microservices inside the same `docker-compose.yml` that share a bridge network:
+  ```yaml
+  networks:
+    - api_monitor_network
+  ```
+  communicate using automatic internal DNS (e.g. `postgres:5432`, `redis:6379`).
+* **Rule of Thumb**: Only services that require host communication (like the API server receiving proxy traffic from Nginx) need `ports:`. Datastores (PostgreSQL, Redis) should never publish ports unless explicitly required for external DB administration.

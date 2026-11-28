@@ -1,31 +1,42 @@
 services:
-  # 1. Database Service
+  # 1. Database Service (Isolated to internal bridge network, no host port exposure)
   postgres:
     image: postgres:16-alpine
     container_name: api_monitor_db
-    restart: always
+    restart: unless-stopped
+    mem_limit: 250m
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database_schema.sql:/docker-entrypoint-initdb.d/01-init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d api_monitor_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-api_monitor_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - api_monitor_network
 
-  # 2. Backend API Service
+  # 2. Redis In-Memory Queue Store (Internal only, protected against unauthorized external access)
+  redis:
+    image: redis:7-alpine
+    container_name: api_monitor_redis
+    restart: unless-stopped
+    mem_limit: 100m
+    networks:
+      - api_monitor_network
+
+  # 3. Backend API & Background Worker (Bound strictly to localhost 127.0.0.1:4000)
   backend:
     build: ./backend
     container_name: api_monitor_backend
-    restart: always
+    restart: unless-stopped
+    mem_limit: 300m
     ports:
-      - "3000:3000"
+      - "127.0.0.1:4000:3000"
     env_file:
       - ./backend/.env
     environment:
@@ -38,24 +49,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
-
-  # 3. Frontend SPA Service
-  frontend:
-    build: ./frontend
-    container_name: api_monitor_frontend
-    restart: always
-    ports:
-      - "5173:5173"
-    depends_on:
-      - backend
-
-  # 4. Redis In-Memory Queue Store
-  redis:
-    image: redis:7-alpine
-    container_name: api_monitor_redis
-    restart: always
-    ports:
-      - "6379:6379"
+    networks:
+      - api_monitor_network
 
 volumes:
   postgres_data:
+
+networks:
+  api_monitor_network:
+    driver: bridge

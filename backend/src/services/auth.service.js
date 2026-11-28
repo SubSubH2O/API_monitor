@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const userRepo = require('../repositories/user.repository');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -60,8 +61,52 @@ async function loginUser(email, password) {
     };
 }
 
+async function createDemoSession() {
+    const guestId = crypto.randomUUID();
+    const guestShort = guestId.slice(0, 6);
+    const username = `Guest-${guestShort}`;
+    const email = `guest_${guestId}@demo.local`;
+    const password_hash = '$2b$10$demouserhashnotusedforloginauthdemopassword';
+
+    const original_url = 'https://httpbin.org/status/200';
+
+    const logs = [];
+    const now = Date.now();
+    for (let i = 9; i >= 0; i--) {
+        const checkedAt = new Date(now - i * 5 * 60 * 1000);
+        const latency = Math.floor(110 + Math.random() * 80);
+        logs.push({
+            http_status: 200,
+            latency_in_ms: latency,
+            is_healthy: true,
+            response_message: 'OK',
+            checked_at: checkedAt
+        });
+    }
+
+    const newUser = await userRepo.createDemoUserWithSeedData({
+        username,
+        email,
+        password_hash,
+        original_url,
+        logs
+    });
+
+    const token = jwt.sign(
+        { user_id: newUser.user_id, email: newUser.email },
+        process.env.JWT_SECRET,
+        { expiresIn: '24h' }
+    );
+
+    return { 
+        email: newUser.email,
+        username: newUser.username,
+        token
+    };
+}
 
 module.exports = {
     registerUser,
-    loginUser
-}
+    loginUser,
+    createDemoSession
+};

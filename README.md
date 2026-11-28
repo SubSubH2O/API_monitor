@@ -91,6 +91,10 @@ A full-stack, distributed API uptime monitoring and telemetry system built with 
   - **State Transition Guard**: Alerts fire exclusively on transition boundaries (`UP` $\rightarrow$ `DOWN` for Incident, `DOWN` $\rightarrow$ `UP` for Recovery). Zero repeat alerts are sent during sustained downtime.
   - **Non-Blocking Delivery**: Dispatched with `AbortSignal.timeout(5000)` and isolated `try/catch` error boundaries, supporting rich Discord and Slack embeds.
 
+### 6. Ephemeral Demo Sandbox with Automated Lifecycle Purge
+- **Problem**: Live portfolio demos either force evaluators through account registration or rely on shared guest accounts prone to state collisions (one user deleting monitors or exhausting quota breaks the demo for concurrent visitors).
+- **Solution**: One-click ephemeral session generation (`POST /api/auth/demo`) provisioning isolated `guest_<uuid>@demo.local` accounts with standard 24h JWT tokens. Each session is pre-seeded with 1 active monitor (`https://httpbin.org/status/200`) and 10 historical check logs, leaving 1 monitor slot open so evaluators can immediately test creation flows and quota limits. Expired demo accounts and child records are automatically swept by the worker's 24-hour maintenance loop via database `ON DELETE CASCADE`.
+
 ---
 
 ## 📡 API Specification Summary
@@ -100,6 +104,7 @@ A full-stack, distributed API uptime monitoring and telemetry system built with 
 | `POST` | `/api/auth/register` | Public | Register new user account |
 | `POST` | `/api/auth/login` | Public | Authenticate and receive JWT token (24h expiry) |
 | `POST` | `/api/auth/logout` | Public | Stateless client session teardown |
+| `POST` | `/api/auth/demo` | Public | 1-Click Ephemeral Demo Session with pre-seeded monitor & telemetry |
 | `GET` | `/api/urls` | Bearer JWT | List all user monitors with 24h uptime & latest check status |
 | `POST` | `/api/urls` | Bearer JWT | Create monitor with SSRF check & quota lock (`original_url`, `webhook_url`) |
 | `PATCH` | `/api/urls/:id/pause` | Bearer JWT | Toggle pause/resume state on a monitor |
@@ -111,12 +116,12 @@ A full-stack, distributed API uptime monitoring and telemetry system built with 
 
 ## 🧪 Testing & CI/CD Quality Gate
 
-The system maintains a **100% test pass rate across 61 integration tests** spanning 7 automated suites:
+The system maintains a **100% test pass rate across 64 integration tests** spanning 7 automated suites:
 
-- `tests/auth.test.js` — Password hashing, JWT signing, unauthorized guards (8 tests)
+- `tests/auth.test.js` — Password hashing, JWT signing, 1-click ephemeral demo sandbox, unauthorized guards (11 tests)
 - `tests/urls.test.js` — CRUD, pessimistic concurrency locking, 2-slot quota enforcement (15 tests)
 - `tests/urlValidator.test.js` — SSRF defenses, loopback/private IP blocking, protocol syntax (18 tests)
-- `tests/worker.test.js` — HTTP retry state machine (3 attempts for 5xx), 7-day retention cleaner (5 tests)
+- `tests/worker.test.js` — HTTP retry state machine (3 attempts for 5xx), 7-day retention cleaner & 24h demo cleanup (5 tests)
 - `tests/queue.test.js` — BullMQ distributed producer-consumer pipeline (1 test)
 - `tests/webhook.test.js` — State transition alerting, 4xx vs 5xx policies, alert storm prevention (6 tests)
 - `tests/logs.test.js` — IDOR security, single-query lateral join aggregation (8 tests)

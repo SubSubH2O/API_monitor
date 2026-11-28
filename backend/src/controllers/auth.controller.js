@@ -28,8 +28,18 @@ async function logout(req, res, next) {
     }
 }
 
+async function demoLogin(req, res, next) {
+    try {
+        const result = await authService.createDemoSession();
+        return res.status(201).json(result);
+    } catch (err) {
+        next(err);
+    }
+}
+
 module.exports = {
     register,
     login,
-    logout
-}
+    logout,
+    demoLogin
+};

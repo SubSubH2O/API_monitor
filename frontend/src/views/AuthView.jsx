@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Activity, Lock, Mail, Eye, EyeOff, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
+import { Activity, Lock, Mail, Eye, EyeOff, AlertCircle, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
 
-export function AuthView({ initialMode = 'login', onAuthSubmit, isLoading = false, error = null }) {
+export function AuthView({ initialMode = 'login', onAuthSubmit, onDemoSubmit, isLoading = false, error = null }) {
   const [mode, setMode] = useState(initialMode); // 'login' | 'register'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -156,7 +156,30 @@ export function AuthView({ initialMode = 'login', onAuthSubmit, isLoading = fals
             )}
           </button>
 
+          {/* Evaluator Demo Mode Divider */}
+          {onDemoSubmit && (
+            <>
+              <div className="relative my-3 flex items-center justify-center">
+                <div className="border-t border-[var(--border-subtle)] w-full"></div>
+                <span className="bg-[var(--bg-card)] px-3 text-[10px] font-mono uppercase tracking-wider text-[var(--text-dim)] absolute">
+                  recruiter / interviewer preview
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={onDemoSubmit}
+                disabled={isLoading}
+                className="w-full py-2.5 px-4 rounded-lg border border-[var(--accent)]/40 hover:border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-all text-xs font-semibold flex items-center justify-center gap-2 shadow-sm font-mono cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Launch 1-Click Demo Sandbox</span>
+              </button>
+            </>
+          )}
+
         </form>
+
 
         {/* Security Badge Footnote */}
         <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex items-center justify-center gap-2 text-[11px] text-[var(--text-dim)] font-mono">

@@ -16,8 +16,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.query('DELETE FROM users WHERE email = $1', [testUser.email]);
+  await db.query("DELETE FROM users WHERE email LIKE 'guest_%@demo.local'");
   await db.pool.end(); // Cleanly close DB connection pool so Jest can exit
 });
+
 
 describe('Authentication API (/api/auth)', () => {
   // Test 1: Register Happy Path
@@ -146,5 +148,43 @@ describe('Authentication API (/api/auth)', () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toHaveProperty('error');
+  });
+
+  // Test 9: One-Click Demo Session Generation (201)
+  it('should generate an isolated demo guest session with 1 seeded URL and historical logs (201)', async () => {
+    const res = await request(app)
+      .post('/api/auth/demo');
+
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveProperty('token');
+    expect(res.body).toHaveProperty('email');
+    expect(res.body).toHaveProperty('username');
+    expect(res.body.email).toMatch(/^guest_[0-9a-f-]+@demo\.local$/);
+
+    const token = res.body.token;
+
+    // Verify the demo user can immediately query their monitors and sees the 1 pre-seeded URL
+    const urlsRes = await request(app)
+      .get('/api/urls')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(urlsRes.status).toBe(200);
+    expect(Array.isArray(urlsRes.body)).toBe(true);
+    expect(urlsRes.body.length).toBe(1);
+    expect(urlsRes.body[0].original_url).toBe('https://httpbin.org/status/200');
+    expect(urlsRes.body[0].last_status).toBe('HEALTHY');
+
+    // Verify historical check logs exist for the pre-seeded URL
+    const urlId = urlsRes.body[0].url_id;
+    const logsRes = await request(app)
+      .get(`/api/urls/${urlId}/logs`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(logsRes.status).toBe(200);
+    expect(Array.isArray(logsRes.body.logs)).toBe(true);
+    expect(logsRes.body.logs.length).toBe(10);
+    expect(logsRes.body.logs[0].http_status).toBe(200);
+    expect(logsRes.body.logs[0].is_healthy).toBe(true);
+
   });
 });

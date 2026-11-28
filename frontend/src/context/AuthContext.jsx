@@ -36,6 +36,22 @@ export function AuthProvider({ children }) {
 
         return await login(email, password);
     }
+
+    const loginDemo = async () => {
+        const data = await apiClient('/auth/demo', {
+            method: 'POST'
+        });
+
+        const userData = { email: data.email, username: data.username };
+
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(userData));
+
+        setToken(data.token);
+        setUser(userData);
+
+        return data;
+    }
     
     const logout = async () => {
         try {
@@ -51,10 +67,11 @@ export function AuthProvider({ children }) {
     }
 
     return (
-        <AuthContext.Provider value={{ token, user, loading, login, register, logout }}>
+        <AuthContext.Provider value={{ token, user, loading, login, register, logout, loginDemo }}>
             {children}
     </AuthContext.Provider>
     );
+
 }
 
 export function useAuth() {

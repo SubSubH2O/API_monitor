@@ -3,6 +3,7 @@ const redisConfig = require('../config/redis');
 const { monitorQueue, enqueueUrlChecks, closeQueue } = require('../queue/monitor.queue');
 const logRepo = require('../repositories/log.repository');
 const urlRepo = require('../repositories/url.repository');
+const userRepo = require('../repositories/user.repository');
 const webhookService = require('../services/webhook.service');
 const { isValidUrl } = require('../utils/urlValidator');
 const pinger = require('./pinger');
@@ -138,11 +139,16 @@ async function runCleanerCycle(days = 7) {
         if (deletedCount > 0) {
             console.log(`[Worker Cleaner] Purged ${deletedCount} logs older than ${days} days.`);
         }
+        const deletedGuests = await userRepo.deleteExpiredDemoUsers(24);
+        if (deletedGuests > 0) {
+            console.log(`[Worker Cleaner] Purged ${deletedGuests} expired demo users.`);
+        }
         return deletedCount;
     } catch (err) {
         console.error('[Worker Cleaner Error]', err);
     }
 }
+
 
 /**
  * Direct monitoring cycle (used by unit/integration tests and direct execution).

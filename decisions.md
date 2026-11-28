@@ -246,3 +246,35 @@ This document records key decisions made during the requirements, design, and im
 * **Rationale**:
   1. **Database Syntax Error Avoidance**: Database drivers should never receive malformed types. Rejecting malformed IDs at the service layer avoids transaction rollbacks and false-positive 500 error spikes in monitoring.
   2. **Connection Pool Starvation Prevention**: A single client script polling logs continuously could monopolize all 10 pooled connections, breaking worker job execution.
+
+---
+
+## 24. Ephemeral Demo User Architecture
+* **Decision**:
+  1. **One-Click Ephemeral Account Generation (`POST /api/auth/demo`)**:
+     - Generates an isolated, ephemeral user with a random email following the pattern `guest_<uuid>@demo.local`.
+     - Signs and returns a standard JWT token (`24h` expiration) and user payload so the frontend authentication flow is identical to standard login.
+  2. **1-URL Pre-Seeding with Telemetry History**:
+     - Pre-seeds exactly **1 active URL** (`https://httpbin.org/status/200`) and leaves the 2nd monitor slot free so evaluators can test creating their own monitor against the 2-URL user quota.
+     - Seeds 10 pre-computed healthy check logs spaced over the past hour so telemetry badges, SVG latency charts, and 30-check uptime strips display immediate data upon first login.
+  3. **Pattern-Based Cascade Cleanup**:
+     - Relies on email pattern convention (`guest_%@demo.local`) combined with existing `ON DELETE CASCADE` foreign keys on `URLS` and `CHECK_LOGS`.
+     - Avoids schema migrations while enabling scheduled cleanup of expired guest sessions.
+* **Rationale**:
+  1. **Multi-Visitor Isolation**: Shared demo accounts suffer from race conditions and state collisions (one interviewer deleting monitors or exhausting quota breaks the demo for concurrent evaluators). Ephemeral sandboxes guarantee pristine state per visitor.
+  2. **Zero-Friction Evaluation**: Eliminates sign-up friction for hiring managers and evaluators while immediately showcasing real system telemetry.
+
+---
+
+## 25. Multi-Tenant VPS Deployment & Docker Network Hardening
+* **Decision**:
+  1. **Decoupled Frontend**: Removed `frontend` service block from VPS `docker-compose.yml`, leaving it hosted as a static site on Render's CDN.
+  2. **Loopback Port Binding (`127.0.0.1:4000:3000`)**: Bound backend API to loopback port `4000` to prevent collision with existing VPS workloads (e.g. port `3000` on host) and prevent Docker from creating public `iptables` rules that bypass the host firewall.
+  3. **Complete Database & Redis Network Isolation**: Removed public port mappings (`5432:5432` and `6379:6379`). Postgres and Redis communicate strictly over a dedicated internal Docker bridge network (`api_monitor_network`).
+  4. **Strict Container Memory Caps**: Imposed per-container memory limits (`mem_limit`: Postgres 250MB, Redis 100MB, Backend 300MB) to ensure co-existing VPS applications cannot suffer from OOM starvation.
+* **Rationale**:
+  1. **Eliminating Unauthenticated Vulnerability Vectors**: Exposing Redis without passwords to `0.0.0.0:6379` allows automated cryptominer injections via `CONFIG SET`. Internal bridge networking completely closes this attack surface.
+  2. **Host Firewall Integrity (UFW vs Docker iptables)**: Default Docker port mappings (`0.0.0.0:port`) bypass Linux UFW rules. Explicit `127.0.0.1` binding ensures all external traffic must traverse the host Nginx reverse proxy.
+  3. **Zero Waste**: Hosting static assets on Render preserves VPS CPU, RAM, and bandwidth.
+
+
