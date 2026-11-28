@@ -563,3 +563,18 @@ ws.onmessage = (event) => {
   ```
   communicate using automatic internal DNS (e.g. `postgres:5432`, `redis:6379`).
 * **Rule of Thumb**: Only services that require host communication (like the API server receiving proxy traffic from Nginx) need `ports:`. Datastores (PostgreSQL, Redis) should never publish ports unless explicitly required for external DB administration.
+
+---
+
+## 28. Application-Level Schema Bootstrapping vs. Docker Init Scripts
+
+### Limitations of `/docker-entrypoint-initdb.d`
+* PostgreSQL's official Docker image executes `.sql` and `.sh` scripts placed inside `/docker-entrypoint-initdb.d/` **only when creating the data directory for the first time**.
+* If the volume `postgres_data` already exists or if the database is running on a managed cloud service (Neon, Supabase, AWS RDS, GCP Cloud SQL), the entrypoint script is completely ignored.
+* Mounting SQL files into Docker Compose binds deployment infrastructure tightly to host volume paths, increasing deployment fragility across environments.
+
+### Idempotent Application-Level Bootstrapping
+* By embedding `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` inside `db.initDb()`:
+  - The application automatically bootstraps missing tables and indices upon startup before handling requests.
+  - Existing tables and records remain completely untouched without errors.
+  - The backend runs seamlessly across local Docker, automated test environments, bare-metal VPS, and external managed cloud databases without requiring manual SQL setup scripts.

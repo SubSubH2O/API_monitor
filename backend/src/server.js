@@ -5,10 +5,23 @@ const { startWorker, stopWorker } = require('./worker/worker');
 
 const PORT = process.env.PORT || 3000;
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server is running on port ${PORT} bound to 0.0.0.0`);
-    startWorker();
-});
+let server;
+
+async function startServer() {
+    try {
+        await db.initDb();
+        console.log('Database initialized successfully.');
+    } catch (err) {
+        console.error('Failed to initialize database schema:', err);
+    }
+
+    server = app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Server is running on port ${PORT} bound to 0.0.0.0`);
+        startWorker();
+    });
+}
+
+startServer();
 
 // Graceful Shutdown Handler (SIGINT / SIGTERM)
 async function gracefulShutdown(signal) {

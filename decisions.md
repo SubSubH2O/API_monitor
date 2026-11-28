@@ -277,4 +277,16 @@ This document records key decisions made during the requirements, design, and im
   2. **Host Firewall Integrity (UFW vs Docker iptables)**: Default Docker port mappings (`0.0.0.0:port`) bypass Linux UFW rules. Explicit `127.0.0.1` binding ensures all external traffic must traverse the host Nginx reverse proxy.
   3. **Zero Waste**: Hosting static assets on Render preserves VPS CPU, RAM, and bandwidth.
 
+---
+
+## 26. Automatic Application-Level Schema Bootstrapping
+* **Decision**:
+  1. **Self-Healing Schema Initialization (`db.initDb()`)**: Added `initDb` in `backend/src/config/db.js` executing idempotent DDL statements (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`) for `USERS`, `URLS`, and `CHECK_LOGS` tables and indexes.
+  2. **Server Lifecycle Hook (`server.js`)**: Hooked `await db.initDb()` directly into `server.js` startup before starting HTTP listeners and worker queues, catching and logging any setup errors without crashing the process unconditionally.
+  3. **Decoupled Container Initialization**: Removed the `./database_schema.sql:/docker-entrypoint-initdb.d/01-init.sql` bind mount from `docker-compose.yml`.
+* **Rationale**:
+  1. **Independent Lifecycle**: Postgres entrypoint scripts in `/docker-entrypoint-initdb.d/` only run once when the volume is completely brand new/uninitialized. Re-deploying, switching database providers (e.g. cloud managed Postgres like RDS/Supabase/Neon), or connecting to an existing volume previously bypassed initial schema setup.
+  2. **Zero-Configuration Onboarding**: The application code is self-sufficient and provisions its own schema regardless of how PostgreSQL is provisioned or hosted.
+
+
 
