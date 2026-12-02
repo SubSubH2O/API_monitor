@@ -10,9 +10,11 @@ const requiresSsl = process.env.DB_SSL === 'true' ||
                     databaseUrl.includes('sslmode=require') || 
                     (!isInternalHost && databaseUrl.length > 0);
 
+const rejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
+
 const pool = new Pool({
     connectionString: databaseUrl,
-    ssl: requiresSsl ? { rejectUnauthorized: false } : false,
+    ssl: requiresSsl ? { rejectUnauthorized } : false,
 });
 
 pool.on('error', (err) => {
